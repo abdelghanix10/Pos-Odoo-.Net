@@ -194,8 +194,12 @@ public static class ReceiptTemplateService
                                 <strong>Status:</strong> <t t-esc="session.state"/><br/>
                             </div>
                             <hr style="border: none; border-top: 1px dashed #000; margin: 5px 0;"/>
-                            <div style="text-align: center; margin-bottom: 5px;">
-                                <strong>TOTAL SALES: <t t-esc="session.total_sales"/> DH</strong>
+                            <div style="text-align: center; margin-bottom: 5px; font-size: 26px">
+                                <strong>TOTAL SALES:<br /><t t-esc="session.total_sales"/> DH</strong>
+                                <div style="display: flex; justify-content: space-between;">
+                        <t t-esc="session.total_sales"/>
+                        <t t-esc="session.total_sales"/>
+                    </div>
                             </div>
                             <hr style="border: none; border-top: 1px dashed #000; margin: 5px 0;"/>
                             <div style="margin-bottom: 5px;">
@@ -214,13 +218,16 @@ public static class ReceiptTemplateService
                                 </table>
                             </div>
                             <hr style="border: none; border-top: 1px dashed #000; margin: 5px 0;"/>
-                            <div style="margin-bottom: 5px;">
-                                <strong>PAYMENTS</strong><br/>
-                                <t t-esc="session.payments_breakdown"/>
-                            </div>
-                            <hr style="border: none; border-top: 1px dashed #000; margin: 5px 0;"/>
-                            <div style="text-align: center; margin-bottom: 5px;">
-                                <strong>TOTAL SALES: <t t-esc="session.total_sales"/> DH</strong>
+                            <div style="text-align: left; margin-bottom: 5px; font-size: 18px">
+                                <div style="text-align: center">
+                        TOTAL SALES:
+                        <br />
+                        <t t-esc="session.total_sales"/> DH
+                    </div>
+                                <div style="display: flex; justify-content: space-between;">
+                        <t t-esc="session.total_sales"/>
+                        <t t-esc="session.total_sales"/>
+                    </div>
                             </div>
                             <hr style="border: none; border-top: 1px dashed #000; margin: 5px 0;"/>
                             <div style="text-align: center; margin-top: 5px;">

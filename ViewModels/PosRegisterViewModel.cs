@@ -465,6 +465,55 @@ public partial class PosRegisterViewModel : ViewModelBase
         }
     }
 
+    [ObservableProperty]
+    private double _productZoomScale = 1.0;
+
+    public string ProductZoomPercentageText => $"{Math.Round(ProductZoomScale * 100)}%";
+
+    partial void OnProductZoomScaleChanged(double value)
+    {
+        OnPropertyChanged(nameof(ProductZoomPercentageText));
+        RecalculateProductGridLayout();
+    }
+
+    [RelayCommand]
+    public void ProductZoomIn()
+    {
+        ProductZoomScale = Math.Min(1.8, Math.Round(ProductZoomScale + 0.1, 2));
+        _ = PersistProductZoomScaleAsync();
+    }
+
+    [RelayCommand]
+    public void ProductZoomOut()
+    {
+        ProductZoomScale = Math.Max(0.6, Math.Round(ProductZoomScale - 0.1, 2));
+        _ = PersistProductZoomScaleAsync();
+    }
+
+    [RelayCommand]
+    public void ResetProductZoom()
+    {
+        ProductZoomScale = 1.0;
+        _ = PersistProductZoomScaleAsync();
+    }
+
+    private async Task PersistProductZoomScaleAsync()
+    {
+        await _zoomSaveLock.WaitAsync();
+        try
+        {
+            await SqliteDatabaseService.Instance.SaveProductZoomScaleAsync(ProductZoomScale);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[PosRegisterViewModel] Failed to save product zoom scale: {ex.Message}");
+        }
+        finally
+        {
+            _zoomSaveLock.Release();
+        }
+    }
+
     // ==================== NUMBERS FIRST MODE ====================
     [ObservableProperty]
     private decimal _pendingProductQuantity = 1m;
@@ -523,6 +572,8 @@ public partial class PosRegisterViewModel : ViewModelBase
     private string _numpadBuffer = string.Empty;
 
     // ==================== PRODUCTS & CATEGORIES ====================
+    private double _productsViewportWidth;
+
     [ObservableProperty]
     private ObservableCollection<PosCategoryRecord> _categories = [];
 
@@ -534,6 +585,35 @@ public partial class PosRegisterViewModel : ViewModelBase
 
     [ObservableProperty]
     private int _gridColumns = 7;
+
+    [ObservableProperty]
+    private int _categoryGridColumns = 7;
+
+    public void UpdateProductsViewportWidth(double viewportWidth)
+    {
+        if (viewportWidth <= 180.0) return;
+        _productsViewportWidth = viewportWidth;
+        RecalculateProductGridLayout();
+    }
+
+    private void RecalculateProductGridLayout()
+    {
+        double available = _productsViewportWidth - 20.0;
+        if (available <= 160.0) return;
+
+        int catCols = Math.Max(3, (int)Math.Floor(available / 146.0));
+        if (CategoryGridColumns != catCols)
+            CategoryGridColumns = catCols;
+
+        double targetTileWidth = 146.0 * ProductZoomScale;
+        int prodCols = Math.Max(2, (int)Math.Floor(available / targetTileWidth));
+        double scaledCardWidth = Math.Floor((available / prodCols) - 8.0);
+        double unscaledCardWidth = scaledCardWidth / ProductZoomScale;
+
+        ProductCardWidth = Math.Clamp(Math.Floor(unscaledCardWidth * 0.72), 86.0, 116.0);
+        if (GridColumns != prodCols)
+            GridColumns = prodCols;
+    }
 
     [ObservableProperty]
     private ObservableCollection<ProductRecord?[]> _productRows = [];
@@ -1032,6 +1112,7 @@ public partial class PosRegisterViewModel : ViewModelBase
     public string TxtTotalOrdersHeader => IsArabicPos ? "إجمالي الطلبات" : "TOTAL ORDERS";
     public string TxtTotalPaymentHeader => IsArabicPos ? "إجمالي المدفوعات" : "TOTAL PAYMENT";
     public string TxtZoomLabel => IsArabicPos ? "تكبير / تصغير" : "Zoom";
+    public string TxtProductZoomLabel => IsArabicPos ? "حجم المنتجات" : "Products Zoom";
     public string TxtOpeningControlBtn => IsArabicPos ? "مراقبة الافتتاح" : "Opening Control";
     public string TxtCloseRegisterBtn => IsArabicPos ? "إغلاق الصندوق" : "Close Register";
     public string TxtLogoutBtn => IsArabicPos ? "تسجيل الخروج" : "Logout";
@@ -1123,6 +1204,7 @@ public partial class PosRegisterViewModel : ViewModelBase
         OnPropertyChanged(nameof(TxtTotalOrdersHeader));
         OnPropertyChanged(nameof(TxtTotalPaymentHeader));
         OnPropertyChanged(nameof(TxtZoomLabel));
+        OnPropertyChanged(nameof(TxtProductZoomLabel));
         OnPropertyChanged(nameof(TxtOpeningControlBtn));
         OnPropertyChanged(nameof(TxtCloseRegisterBtn));
         OnPropertyChanged(nameof(TxtLogoutBtn));
@@ -1387,6 +1469,7 @@ public partial class PosRegisterViewModel : ViewModelBase
             ShowUnsyncedButtonInPos = genSettings.ShowUnsyncedButtonInPos;
             SetPosLanguage(genSettings.PosLanguage);
             PosZoomScale = Math.Clamp(Math.Round(genSettings.PosZoomScale, 2), 0.6, 1.8);
+            ProductZoomScale = Math.Clamp(Math.Round(genSettings.ProductZoomScale, 2), 0.6, 1.8);
             CurrencyFormatter.SetCurrency(genSettings.Currency);
         }
         catch { }

@@ -38,6 +38,7 @@ public class GeneralSettingsRecord : INotifyPropertyChanged
     private string _autoPurgeFrequency = "Daily"; // "Daily", "Weekly", or "Monthly"
     private string _autoPurgeTime = "23:00";      // "HH:mm" (24-hour format)
     private double _posZoomScale = 1.0;
+    private double _productZoomScale = 1.0;
     private string _currency = "$";
 
     public string ScreenMode
@@ -230,6 +231,20 @@ public class GeneralSettingsRecord : INotifyPropertyChanged
             if (Math.Abs(_posZoomScale - clamped) > 0.001)
             {
                 _posZoomScale = clamped;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public double ProductZoomScale
+    {
+        get => _productZoomScale;
+        set
+        {
+            double clamped = Math.Clamp(Math.Round(value, 2), 0.6, 1.8);
+            if (Math.Abs(_productZoomScale - clamped) > 0.001)
+            {
+                _productZoomScale = clamped;
                 OnPropertyChanged();
             }
         }

@@ -737,6 +737,7 @@ public class SqliteDatabaseService
                 DataRetentionMonths INTEGER DEFAULT 2,
                 LastPurgeAt TEXT,
                 PosZoomScale REAL DEFAULT 1.0,
+                ProductZoomScale REAL DEFAULT 1.0,
                 Currency TEXT DEFAULT '$',
                 AutoPurgeFrequency TEXT DEFAULT 'Daily',
                 AutoPurgeTime TEXT DEFAULT '23:00',
@@ -838,6 +839,7 @@ public class SqliteDatabaseService
             "ALTER TABLE GeneralSettings ADD COLUMN AutoPurgeFrequency TEXT DEFAULT 'Daily';",
             "ALTER TABLE GeneralSettings ADD COLUMN AutoPurgeTime TEXT DEFAULT '23:00';",
             "ALTER TABLE GeneralSettings ADD COLUMN PosZoomScale REAL DEFAULT 1.0;",
+            "ALTER TABLE GeneralSettings ADD COLUMN ProductZoomScale REAL DEFAULT 1.0;",
             "ALTER TABLE GeneralSettings ADD COLUMN Currency TEXT DEFAULT '$';",
             "ALTER TABLE GeneralSettings ADD COLUMN PrinterCutMode TEXT DEFAULT 'Standard';",
             "ALTER TABLE PosConfigs ADD COLUMN IsCustomOrderReceiptsEnabled INTEGER DEFAULT 0;",
@@ -4778,7 +4780,8 @@ public class SqliteDatabaseService
                    COALESCE(g.Currency, '$'),
                    COALESCE(g.AutoPurgeFrequency, 'Daily'),
                    COALESCE(g.AutoPurgeTime, '23:00'),
-                   COALESCE(g.PrinterCutMode, 'Standard')
+                   COALESCE(g.PrinterCutMode, 'Standard'),
+                   COALESCE(g.ProductZoomScale, 1.0)
             FROM GeneralSettings g
             LEFT JOIN Companies c ON g.DefaultCompanyId = c.OdooId OR g.DefaultCompanyId = c.Id
             WHERE g.Id = 1;
@@ -4821,6 +4824,7 @@ public class SqliteDatabaseService
             string purgeTime = reader.IsDBNull(25) ? "23:00" : reader.GetString(25);
             record.AutoPurgeTime = string.IsNullOrWhiteSpace(purgeTime) ? "23:00" : purgeTime;
             record.PrinterCutMode = reader.IsDBNull(26) ? "Standard" : reader.GetString(26);
+            record.ProductZoomScale = reader.IsDBNull(27) ? 1.0 : reader.GetDouble(27);
         }
         else
         {
@@ -4848,13 +4852,13 @@ public class SqliteDatabaseService
                                          BackupFolderPath, AutoBackupEnabled, BackupFrequency, BackupTime, LastBackupAt,
                                          PosLanguage, ShowUnsyncedButtonInPos, ShowSetupButtonOnLogin, AutoPurgeOldDataEnabled,
                                          DataRetentionMonths, LastPurgeAt, SyncDataRetrievalPeriod, AutoPurgeOlderThanPeriod,
-                                         PosZoomScale, Currency, AutoPurgeFrequency, AutoPurgeTime, PrinterCutMode, UpdatedAt)
+                                         PosZoomScale, Currency, AutoPurgeFrequency, AutoPurgeTime, PrinterCutMode, ProductZoomScale, UpdatedAt)
             VALUES (1, @screenMode, @companyId, @printerName, @paperWidth,
                     @autoPrint, @drawerPulse, @printLogo, @encoding,
                     @backupFolder, @autoBackup, @backupFreq, @backupTime, @lastBackupAt,
                     @posLanguage, @showUnsyncedPos, @showSetupLogin, @autoPurge,
                     @retentionMonths, @lastPurgeAt, @syncRetrieval, @autoPurgePeriod,
-                    @posZoomScale, @currency, @autoPurgeFreq, @autoPurgeTime, @printerCutMode, CURRENT_TIMESTAMP)
+                    @posZoomScale, @currency, @autoPurgeFreq, @autoPurgeTime, @printerCutMode, @productZoomScale, CURRENT_TIMESTAMP)
             ON CONFLICT(Id) DO UPDATE SET
                 ScreenMode = @screenMode,
                 DefaultCompanyId = @companyId,
@@ -4882,6 +4886,7 @@ public class SqliteDatabaseService
                 AutoPurgeFrequency = @autoPurgeFreq,
                 AutoPurgeTime = @autoPurgeTime,
                 PrinterCutMode = @printerCutMode,
+                ProductZoomScale = @productZoomScale,
                 UpdatedAt = CURRENT_TIMESTAMP;
             """;
 
@@ -4911,6 +4916,7 @@ public class SqliteDatabaseService
         cmd.Parameters.AddWithValue("@autoPurgeFreq", settings.AutoPurgeFrequency ?? "Daily");
         cmd.Parameters.AddWithValue("@autoPurgeTime", settings.AutoPurgeTime ?? "23:00");
         cmd.Parameters.AddWithValue("@printerCutMode", settings.PrinterCutMode ?? "Standard");
+        cmd.Parameters.AddWithValue("@productZoomScale", settings.ProductZoomScale);
 
         await cmd.ExecuteNonQueryAsync();
         CurrencyFormatter.SetCurrency(settings.Currency);
@@ -4940,6 +4946,37 @@ public class SqliteDatabaseService
             if (_cachedGeneralSettings != null)
             {
                 _cachedGeneralSettings.PosZoomScale = clamped;
+            }
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    public async Task SaveProductZoomScaleAsync(double zoomScale)
+    {
+        double clamped = Math.Clamp(Math.Round(zoomScale, 2), 0.6, 1.8);
+        await _writeLock.WaitAsync();
+        try
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO GeneralSettings (Id, ProductZoomScale, UpdatedAt)
+                VALUES (1, @productZoomScale, CURRENT_TIMESTAMP)
+                ON CONFLICT(Id) DO UPDATE SET
+                    ProductZoomScale = @productZoomScale,
+                    UpdatedAt = CURRENT_TIMESTAMP;
+                """;
+            cmd.Parameters.AddWithValue("@productZoomScale", clamped);
+            await cmd.ExecuteNonQueryAsync();
+
+            if (_cachedGeneralSettings != null)
+            {
+                _cachedGeneralSettings.ProductZoomScale = clamped;
             }
         }
         finally

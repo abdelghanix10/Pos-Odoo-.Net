@@ -3420,132 +3420,148 @@
                 </Grid>
 
                 <!-- =============================================================== -->
-                <!-- UNICENTA VIEW 3: CLOSE REGISTER                                 -->
+                <!-- UNICENTA VIEW 3: CLOSE REGISTER (Left: Current | Right: Last)   -->
                 <!-- =============================================================== -->
-                <ScrollViewer Visibility="{Binding IsUnicentaCloseRegisterViewActive, Converter={StaticResource BooleanToVisibilityConverter}}" VerticalScrollBarVisibility="Auto" Padding="24,20">
-                    <StackPanel MaxWidth="760" HorizontalAlignment="Center">
-                        <!-- Current Session Information -->
-                        <Border Style="{StaticResource PosCardBorderStyle}" Padding="22,18" Margin="0,0,0,16">
-                            <StackPanel>
-                                <Grid Margin="0,0,0,12">
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding TxtSessionInfoTitle}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
-                                        <TextBlock Text="{Binding CurrentSessionDisplayName}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource OdooPurpleBrush}" Margin="0,2,0,0"/>
-                                    </StackPanel>
-                                    <Border HorizontalAlignment="Right" Background="{StaticResource OdooPurpleSoftBrush}" CornerRadius="8" Padding="12,5" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding SessionSummaryText}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}"/>
+                <ScrollViewer Visibility="{Binding IsUnicentaCloseRegisterViewActive, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}"
+                              VerticalScrollBarVisibility="Auto"
+                              Padding="28,24">
+                    <Grid MaxWidth="980" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="420"/>
+                            <ColumnDefinition Width="20"/>
+                            <ColumnDefinition Width="*" MinWidth="420"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- LEFT CARD: CURRENT SESSION INFORMATION -->
+                        <Border Grid.Column="0" Style="{StaticResource PosCardBorderStyle}" Padding="24,22" VerticalAlignment="Stretch">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- Header -->
+                                <Grid Grid.Row="0" Margin="0,0,0,16">
+                                    <TextBlock Text="{Binding TxtSessionInfoTitle}" FontSize="19" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                                    <Border HorizontalAlignment="Right" Background="{StaticResource OdooPurpleSoftBrush}" BorderBrush="{StaticResource OdooPurpleBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,4" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding CurrentSessionDisplayName}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}"/>
                                     </Border>
                                 </Grid>
 
-                                <Border Height="1" Background="{StaticResource BorderLightBrush}" Margin="0,0,0,14"/>
-
-                                <UniformGrid Columns="3" Margin="0,0,0,16">
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding TxtTotalOrdersHeader}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedTextBrush}"/>
-                                        <TextBlock Text="{Binding SessionTotalOrdersDisplay}" FontSize="20" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
-                                    </StackPanel>
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding TxtTotalPaymentHeader}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedTextBrush}"/>
-                                        <TextBlock Text="{Binding SessionTotalPaymentsDisplay}" FontSize="20" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}"/>
-                                    </StackPanel>
-                                    <StackPanel>
-                                        <TextBlock Text="Cashier" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedTextBrush}"/>
-                                        <TextBlock Text="{Binding CashierName}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}"/>
-                                    </StackPanel>
-                                </UniformGrid>
-
-                                <Grid Margin="0,0,0,16">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="12"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="12"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Border Grid.Column="0" Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
-                                        <StackPanel>
-                                            <TextBlock Text="Cash Payments" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                            <TextBlock Text="{Binding CashPayments, Converter={StaticResource CurrencyValueConverter}}" FontSize="15" FontWeight="Bold"/>
-                                        </StackPanel>
+                                <!-- Single-Line Session Rows -->
+                                <StackPanel Grid.Row="1" Margin="0,0,0,20">
+                                    <Border BorderBrush="{StaticResource SubtleBorderLightBrush}" BorderThickness="0,1,0,1" Padding="0,11">
+                                        <Grid>
+                                            <TextBlock Text="{Binding TxtSessionTitleLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding CurrentSessionDisplayName}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
                                     </Border>
-                                    <Border Grid.Column="2" Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
-                                        <StackPanel>
-                                            <TextBlock Text="Card" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                            <TextBlock Text="{Binding CardTotal, Converter={StaticResource CurrencyValueConverter}}" FontSize="15" FontWeight="Bold"/>
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Column="4" Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
-                                        <StackPanel>
-                                            <TextBlock Text="Customer Account" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                            <TextBlock Text="{Binding CustomerAccountTotal, Converter={StaticResource CurrencyValueConverter}}" FontSize="15" FontWeight="Bold"/>
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
 
-                                <Button Command="{Binding ExecuteUnicentaCloseAndReopenCommand}"
+                                    <Border BorderBrush="{StaticResource SubtleBorderLightBrush}" BorderThickness="0,0,0,1" Padding="0,11">
+                                        <Grid>
+                                            <TextBlock Text="{Binding TxtPointOfSaleLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding ActiveShopName}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <Border BorderBrush="{StaticResource SubtleBorderLightBrush}" BorderThickness="0,0,0,1" Padding="0,11">
+                                        <Grid>
+                                            <TextBlock Text="{Binding TxtCashierLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding CashierName}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <Border BorderBrush="{StaticResource SubtleBorderLightBrush}" BorderThickness="0,0,0,1" Padding="0,11">
+                                        <Grid>
+                                            <TextBlock Text="{Binding TxtOpeningDateLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding CurrentSessionOpeningDateDisplay}" FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource PrimaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <Border BorderBrush="{StaticResource SubtleBorderLightBrush}" BorderThickness="0,0,0,1" Padding="0,11">
+                                        <Grid>
+                                            <TextBlock Text="{Binding TxtTotalOrdersHeader}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding SessionTotalOrdersDisplay}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <Border BorderBrush="{StaticResource SubtleBorderLightBrush}" BorderThickness="0,0,0,1" Padding="0,11">
+                                        <Grid>
+                                            <TextBlock Text="{Binding TxtTotalPaymentHeader}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding SessionTotalPaymentsDisplay}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- Close Register Button -->
+                                <Button Grid.Row="2"
+                                        Command="{Binding ExecuteUnicentaCloseAndReopenCommand}"
                                         Style="{StaticResource PosDangerButton}"
-                                        Height="44"
-                                        Padding="24,0"
-                                        HorizontalAlignment="Left"
+                                        Height="46"
+                                        FontSize="14.5"
+                                        FontWeight="Bold"
+                                        HorizontalAlignment="Stretch"
                                         Content="{Binding TxtCloseRegisterBtn}"/>
-                            </StackPanel>
+                            </Grid>
                         </Border>
 
-                        <!-- Previous Session Details (NO Print Full Breakdown button) -->
-                        <Border Style="{StaticResource PosCardBorderStyle}" Padding="22,18">
+                        <!-- RIGHT CARD: PREVIOUS SESSION DETAILS (NO Print Full Breakdown button) -->
+                        <Border Grid.Column="2" Style="{StaticResource PosCardBorderStyle}" Padding="24,22" VerticalAlignment="Stretch">
                             <StackPanel>
-                                <Grid Margin="0,0,0,10">
-                                    <TextBlock Text="{Binding TxtLastSessionDetails}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                                    <Border HorizontalAlignment="Right" Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6" Padding="8,2">
-                                        <TextBlock Text="{Binding LastSessionTitle}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <!-- Header -->
+                                <Grid Margin="0,0,0,16">
+                                    <TextBlock Text="{Binding TxtLastSessionDetails}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                                    <Border HorizontalAlignment="Right" Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="8" Padding="10,4" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding LastSessionTitle}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
                                     </Border>
                                 </Grid>
 
-                                <Border Height="1" Background="{StaticResource BorderLightBrush}" Margin="0,0,0,12"/>
+                                <!-- Single-Line Previous Session Rows -->
+                                <Border BorderBrush="{StaticResource SubtleBorderLightBrush}" BorderThickness="0,1,0,1" Padding="0,12">
+                                    <Grid>
+                                        <TextBlock Text="{Binding TxtPointOfSaleLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding LastSessionPosName}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
 
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="16"/>
-                                        <ColumnDefinition Width="1.2*"/>
-                                        <ColumnDefinition Width="16"/>
-                                        <ColumnDefinition Width="0.9*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="10"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
+                                <Border BorderBrush="{StaticResource SubtleBorderLightBrush}" BorderThickness="0,0,0,1" Padding="0,12">
+                                    <Grid>
+                                        <TextBlock Text="{Binding TxtSessionTitleLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding LastSessionTitle}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
 
-                                    <StackPanel Grid.Row="0" Grid.Column="0">
-                                        <TextBlock Text="{Binding TxtPointOfSaleLabel}" FontSize="11" Foreground="{StaticResource TextPlaceholderBrush}"/>
-                                        <TextBlock Text="{Binding LastSessionPosName}" FontSize="13.5" FontWeight="SemiBold"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Row="0" Grid.Column="2">
-                                        <TextBlock Text="{Binding TxtOpeningDateLabel}" FontSize="11" Foreground="{StaticResource TextPlaceholderBrush}"/>
-                                        <TextBlock Text="{Binding LastSessionOpeningDateDisplay}" FontSize="13"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Row="0" Grid.Column="4">
-                                        <TextBlock Text="{Binding TxtOrdersTab}" FontSize="11" Foreground="{StaticResource TextPlaceholderBrush}"/>
-                                        <TextBlock Text="{Binding LastSessionOrdersCountDisplay}" FontSize="14.5" FontWeight="Bold"/>
-                                    </StackPanel>
+                                <Border BorderBrush="{StaticResource SubtleBorderLightBrush}" BorderThickness="0,0,0,1" Padding="0,12">
+                                    <Grid>
+                                        <TextBlock Text="{Binding TxtOpeningDateLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding LastSessionOpeningDateDisplay}" FontSize="13.5" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
 
-                                    <StackPanel Grid.Row="2" Grid.Column="0">
-                                        <TextBlock Text="{Binding TxtSessionTitleLabel}" FontSize="11" Foreground="{StaticResource TextPlaceholderBrush}"/>
-                                        <TextBlock Text="{Binding LastSessionTitle}" FontSize="13" FontWeight="SemiBold"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Row="2" Grid.Column="2">
-                                        <TextBlock Text="{Binding TxtClosingDateLabel}" FontSize="11" Foreground="{StaticResource TextPlaceholderBrush}"/>
-                                        <TextBlock Text="{Binding LastSessionClosingDateDisplay}" FontSize="13"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Row="2" Grid.Column="4">
-                                        <TextBlock Text="{Binding TxtTotalLabel}" FontSize="11" Foreground="{StaticResource TextPlaceholderBrush}"/>
-                                        <TextBlock Text="{Binding LastSessionTotalDisplay}" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource ActiveGreenBrush}"/>
-                                    </StackPanel>
-                                </Grid>
+                                <Border BorderBrush="{StaticResource SubtleBorderLightBrush}" BorderThickness="0,0,0,1" Padding="0,12">
+                                    <Grid>
+                                        <TextBlock Text="{Binding TxtClosingDateLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding LastSessionClosingDateDisplay}" FontSize="13.5" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+
+                                <Border BorderBrush="{StaticResource SubtleBorderLightBrush}" BorderThickness="0,0,0,1" Padding="0,12">
+                                    <Grid>
+                                        <TextBlock Text="{Binding TxtOrdersTab}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding LastSessionOrdersCountDisplay}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+
+                                <Border BorderBrush="{StaticResource SubtleBorderLightBrush}" BorderThickness="0,0,0,1" Padding="0,12">
+                                    <Grid>
+                                        <TextBlock Text="{Binding TxtTotalLabel}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding LastSessionTotalDisplay}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource ActiveGreenBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </Grid>
                 </ScrollViewer>
             </Grid>
         </Grid>

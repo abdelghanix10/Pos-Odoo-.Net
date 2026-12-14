@@ -52,6 +52,17 @@ public partial class PosRegisterViewModel : ViewModelBase
         }
     }
 
+    public string CurrentSessionOpeningDateDisplay =>
+        CurrentSession?.StartAt.HasValue == true
+            ? CurrentSession.StartAt.Value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+            : "—";
+
+    partial void OnCurrentSessionChanged(PosSessionRecord? value)
+    {
+        OnPropertyChanged(nameof(CurrentSessionOpeningDateDisplay));
+        OnPropertyChanged(nameof(CurrentSessionDisplayName));
+    }
+
     public string SessionTotalOrdersDisplay => SessionTotalOrdersCount.ToString();
     public string SessionTotalPaymentsDisplay => CurrencyFormatter.Format(SessionTotalPaymentsAmount);
 
@@ -1168,6 +1179,7 @@ public partial class PosRegisterViewModel : ViewModelBase
     // POS-Only / Opening Control Landing Screen & Modal
     public string TxtLastSessionDetails => IsArabicPos ? "تفاصيل آخر جلسة" : "LAST SESSION DETAILS";
     public string TxtPointOfSaleLabel => IsArabicPos ? "نقطة البيع" : "Point of Sale";
+    public string TxtCashierLabel => IsArabicPos ? "أمين الصندوق" : "Cashier";
     public string TxtSessionTitleLabel => IsArabicPos ? "عنوان الجلسة" : "Session Title";
     public string TxtOpeningDateLabel => IsArabicPos ? "تاريخ الافتتاح" : "Opening Date";
     public string TxtClosingDateLabel => IsArabicPos ? "تاريخ الإغلاق" : "Closing Date";
@@ -1258,6 +1270,7 @@ public partial class PosRegisterViewModel : ViewModelBase
         OnPropertyChanged(nameof(TxtLogoutBtn));
         OnPropertyChanged(nameof(TxtLastSessionDetails));
         OnPropertyChanged(nameof(TxtPointOfSaleLabel));
+        OnPropertyChanged(nameof(TxtCashierLabel));
         OnPropertyChanged(nameof(TxtSessionTitleLabel));
         OnPropertyChanged(nameof(TxtOpeningDateLabel));
         OnPropertyChanged(nameof(TxtClosingDateLabel));
@@ -4655,6 +4668,7 @@ public partial class PosRegisterViewModel : ViewModelBase
 
         await UpdateSessionBreakdownAsync();
         await LoadLastSessionInfoAsync();
+        OnPropertyChanged(nameof(CurrentSessionOpeningDateDisplay));
 
         ActivePosView = "UnicentaCloseRegister";
     }
@@ -4785,8 +4799,6 @@ public partial class PosRegisterViewModel : ViewModelBase
             ShowPosToast(IsArabicPos
                 ? "تم إغلاق الجلسة وطباعة التقرير وفتح جلسة جديدة تلقائياً."
                 : "Session closed, report printed, and new session opened.");
-
-            ActivePosView = "Register";
 
             // 4. Flush Close + Open in FIFO order to Odoo in background
             _ = Task.Run(async () =>

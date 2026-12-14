@@ -437,7 +437,7 @@
                                         <Grid Visibility="{Binding HasImage, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}">
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="Auto"/>
-                                                <RowDefinition Height="42"/>
+                                                <RowDefinition Height="Auto" MinHeight="42"/>
                                             </Grid.RowDefinitions>
 
                                             <Border Grid.Row="0"
@@ -483,7 +483,7 @@
                                                     </Grid.RowDefinitions>
                                                     <TextBlock Grid.Row="0"
                                                                Text="{Binding Name}"
-                                                               FontSize="12.5"
+                                                               FontSize="{Binding DataContext.ProductTitleImageFontSize, RelativeSource={RelativeSource AncestorType=UserControl}, FallbackValue=12.5}"
                                                                FontWeight="Bold"
                                                                Foreground="{StaticResource TextPrimaryBrush}"
                                                                TextTrimming="CharacterEllipsis"
@@ -506,13 +506,13 @@
                                             <Grid>
                                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Name}"
-                                                           FontSize="13.5"
+                                                           FontSize="{Binding DataContext.ProductTitleTextOnlyFontSize, RelativeSource={RelativeSource AncestorType=UserControl}, FallbackValue=13.5}"
                                                            FontWeight="Bold"
                                                            Foreground="{StaticResource TextPrimaryBrush}"
                                                            TextWrapping="Wrap"
                                                            TextTrimming="CharacterEllipsis"
                                                            TextAlignment="Center"
-                                                           MaxHeight="42"/>
+                                                           MaxHeight="{Binding DataContext.ProductTitleTextOnlyMaxHeight, RelativeSource={RelativeSource AncestorType=UserControl}, FallbackValue=42}"/>
                                                 <TextBlock Text="{Binding PriceDisplay}"
                                                            FontSize="11.5"
                                                            FontWeight="SemiBold"
@@ -2834,6 +2834,18 @@
                                     <Button Grid.Column="1" Command="{Binding ResetProductZoomCommand}" Style="{StaticResource PosSecondaryButton}" Height="28" Padding="4,0" Margin="4,0" Content="{Binding ProductZoomPercentageText}" FontSize="11.5"/>
                                     <Button Grid.Column="2" Command="{Binding ProductZoomInCommand}" Style="{StaticResource PosSecondaryButton}" Width="30" Height="28" Padding="0" Content="+"/>
                                 </Grid>
+
+                                <TextBlock Text="{Binding TxtProductTitleZoomLabel}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" Margin="2,8,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Command="{Binding ProductTitleZoomOutCommand}" Style="{StaticResource PosSecondaryButton}" Width="30" Height="28" Padding="0" Content="−"/>
+                                    <Button Grid.Column="1" Command="{Binding ResetProductTitleZoomCommand}" Style="{StaticResource PosSecondaryButton}" Height="28" Padding="4,0" Margin="4,0" Content="{Binding ProductTitleZoomPercentageText}" FontSize="11.5"/>
+                                    <Button Grid.Column="2" Command="{Binding ProductTitleZoomInCommand}" Style="{StaticResource PosSecondaryButton}" Width="30" Height="28" Padding="0" Content="+"/>
+                                </Grid>
                             </StackPanel>
                         </Border>
 
@@ -3684,6 +3696,18 @@
                                 <Button Command="{Binding ProductZoomOutCommand}" Style="{StaticResource PosSecondaryButton}" Width="32" Height="30" Padding="0" Content="−" FontSize="16"/>
                                 <Button Command="{Binding ResetProductZoomCommand}" Style="{StaticResource PosSecondaryButton}" MinWidth="56" Height="30" Padding="6,0" Margin="4,0" Content="{Binding ProductZoomPercentageText}" FontSize="12"/>
                                 <Button Command="{Binding ProductZoomInCommand}" Style="{StaticResource PosSecondaryButton}" Width="32" Height="30" Padding="0" Content="+" FontSize="15"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Product Title Zoom Control (scales product titles only) -->
+                    <Border Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,10">
+                        <Grid>
+                            <TextBlock Text="{Binding TxtProductTitleZoomLabel}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button Command="{Binding ProductTitleZoomOutCommand}" Style="{StaticResource PosSecondaryButton}" Width="32" Height="30" Padding="0" Content="−" FontSize="16"/>
+                                <Button Command="{Binding ResetProductTitleZoomCommand}" Style="{StaticResource PosSecondaryButton}" MinWidth="56" Height="30" Padding="6,0" Margin="4,0" Content="{Binding ProductTitleZoomPercentageText}" FontSize="12"/>
+                                <Button Command="{Binding ProductTitleZoomInCommand}" Style="{StaticResource PosSecondaryButton}" Width="32" Height="30" Padding="0" Content="+" FontSize="15"/>
                             </StackPanel>
                         </Grid>
                     </Border>

@@ -561,6 +561,60 @@ public partial class PosRegisterViewModel : ViewModelBase
         }
     }
 
+    [ObservableProperty]
+    private double _productTitleZoomScale = 1.0;
+
+    public string ProductTitleZoomPercentageText => $"{Math.Round(ProductTitleZoomScale * 100)}%";
+    public double ProductTitleImageFontSize => Math.Round(12.5 * ProductTitleZoomScale, 1);
+    public double ProductTitleTextOnlyFontSize => Math.Round(13.5 * ProductTitleZoomScale, 1);
+    public double ProductTitleTextOnlyMaxHeight => Math.Round(42.0 * Math.Max(1.0, ProductTitleZoomScale), 1);
+
+    partial void OnProductTitleZoomScaleChanged(double value)
+    {
+        OnPropertyChanged(nameof(ProductTitleZoomPercentageText));
+        OnPropertyChanged(nameof(ProductTitleImageFontSize));
+        OnPropertyChanged(nameof(ProductTitleTextOnlyFontSize));
+        OnPropertyChanged(nameof(ProductTitleTextOnlyMaxHeight));
+    }
+
+    [RelayCommand]
+    public void ProductTitleZoomIn()
+    {
+        ProductTitleZoomScale = Math.Min(2.0, Math.Round(ProductTitleZoomScale + 0.1, 2));
+        _ = PersistProductTitleZoomScaleAsync();
+    }
+
+    [RelayCommand]
+    public void ProductTitleZoomOut()
+    {
+        ProductTitleZoomScale = Math.Max(0.6, Math.Round(ProductTitleZoomScale - 0.1, 2));
+        _ = PersistProductTitleZoomScaleAsync();
+    }
+
+    [RelayCommand]
+    public void ResetProductTitleZoom()
+    {
+        ProductTitleZoomScale = 1.0;
+        _ = PersistProductTitleZoomScaleAsync();
+    }
+
+    private async Task PersistProductTitleZoomScaleAsync()
+    {
+        await _zoomSaveLock.WaitAsync();
+        try
+        {
+            await SqliteDatabaseService.Instance.SaveProductTitleZoomScaleAsync(ProductTitleZoomScale);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[PosRegisterViewModel] Failed to save product title zoom scale: {ex.Message}");
+        }
+        finally
+        {
+            _zoomSaveLock.Release();
+        }
+    }
+
     // ==================== NUMBERS FIRST MODE ====================
     [ObservableProperty]
     private decimal _pendingProductQuantity = 1m;
@@ -1175,6 +1229,7 @@ public partial class PosRegisterViewModel : ViewModelBase
     public string TxtTotalPaymentHeader => IsArabicPos ? "إجمالي المدفوعات" : "TOTAL PAYMENT";
     public string TxtZoomLabel => IsArabicPos ? "تكبير / تصغير" : "Zoom";
     public string TxtProductZoomLabel => IsArabicPos ? "حجم المنتجات" : "Products Zoom";
+    public string TxtProductTitleZoomLabel => IsArabicPos ? "حجم عنوان المنتج" : "Title Zoom";
     public string TxtOpeningControlBtn => IsArabicPos ? "مراقبة الافتتاح" : "Opening Control";
     public string TxtCloseRegisterBtn => IsArabicPos ? "إغلاق الصندوق" : "Close Register";
     public string TxtLogoutBtn => IsArabicPos ? "تسجيل الخروج" : "Logout";
@@ -1273,6 +1328,7 @@ public partial class PosRegisterViewModel : ViewModelBase
         OnPropertyChanged(nameof(TxtTotalPaymentHeader));
         OnPropertyChanged(nameof(TxtZoomLabel));
         OnPropertyChanged(nameof(TxtProductZoomLabel));
+        OnPropertyChanged(nameof(TxtProductTitleZoomLabel));
         OnPropertyChanged(nameof(TxtOpeningControlBtn));
         OnPropertyChanged(nameof(TxtCloseRegisterBtn));
         OnPropertyChanged(nameof(TxtLogoutBtn));
@@ -1560,6 +1616,7 @@ public partial class PosRegisterViewModel : ViewModelBase
             SetPosLanguage(genSettings.PosLanguage);
             PosZoomScale = Math.Clamp(Math.Round(genSettings.PosZoomScale, 2), 0.6, 1.8);
             ProductZoomScale = Math.Clamp(Math.Round(genSettings.ProductZoomScale, 2), 0.6, 1.8);
+            ProductTitleZoomScale = Math.Clamp(Math.Round(genSettings.ProductTitleZoomScale, 2), 0.6, 2.0);
             CurrencyFormatter.SetCurrency(genSettings.Currency);
         }
         catch { }

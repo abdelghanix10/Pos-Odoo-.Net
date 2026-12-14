@@ -3496,7 +3496,7 @@
 
                                 <!-- Close Register Button -->
                                 <Button Grid.Row="2"
-                                        Command="{Binding ExecuteUnicentaCloseAndReopenCommand}"
+                                        Command="{Binding RequestUnicentaCloseRegisterCommand}"
                                         Style="{StaticResource PosDangerButton}"
                                         Height="46"
                                         FontSize="14.5"
@@ -4244,6 +4244,86 @@
                                 Command="{Binding ConfirmUnicentaChangeModalCommand}"
                                 Style="{StaticResource PosPrimaryButtonStyle}"
                                 Height="50" Width="160" FontSize="16" FontWeight="Bold" HorizontalAlignment="Right"/>
+                    </Grid>
+                </StackPanel>
+            </ContentControl>
+        </Grid>
+
+        <!-- ==================== MODAL: UNICENTA CLOSE REGISTER CONFIRMATION ==================== -->
+        <Grid Background="{StaticResource ModalBackdropBrush}"
+              Panel.ZIndex="1370"
+              Visibility="{Binding IsUnicentaCloseConfirmModalOpen, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}">
+            <ContentControl Width="460" Style="{StaticResource PosModalContainerStyle}" Padding="24,22">
+                <StackPanel>
+                    <!-- Header -->
+                    <Grid Margin="0,0,0,12">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="38" Height="38" CornerRadius="19" Background="{StaticResource DangerRedSoftBrush}" Margin="0,0,12,0">
+                                <Viewbox Width="18" Height="18">
+                                    <Canvas Width="24" Height="24">
+                                        <Rectangle Canvas.Left="4" Canvas.Top="10" Width="16" Height="11" RadiusX="2.5" RadiusY="2.5" Stroke="{StaticResource DangerRedBrush}" StrokeThickness="2"/>
+                                        <Path Data="M 8,10 V 7 C 8,4.8 9.8,3 12,3 C 14.2,3 16,4.8 16,7 V 10" Stroke="{StaticResource DangerRedBrush}" StrokeThickness="2" StrokeStartLineCap="Round"/>
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+                            <TextBlock Text="{Binding TxtCloseConfirmTitle}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Button Command="{Binding CancelUnicentaCloseRegisterCommand}" Style="{StaticResource ModalCloseButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+                    </Grid>
+
+                    <!-- Confirmation Message -->
+                    <TextBlock Text="{Binding TxtCloseConfirmMessage}"
+                               FontSize="13.5"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               LineHeight="20"
+                               Margin="0,0,0,16"/>
+
+                    <!-- Current Session Summary Box -->
+                    <Border Background="{StaticResource SurfaceSubtleBrush}"
+                            BorderBrush="{StaticResource BorderLightBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="14,12"
+                            Margin="0,0,0,20">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,6">
+                                <TextBlock Text="{Binding TxtSessionTitleLabel}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="{Binding CurrentSessionDisplayName}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}" HorizontalAlignment="Right"/>
+                            </Grid>
+                            <Grid Margin="0,0,0,6">
+                                <TextBlock Text="{Binding TxtTotalOrdersHeader}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="{Binding SessionTotalOrdersDisplay}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Right"/>
+                            </Grid>
+                            <Grid>
+                                <TextBlock Text="{Binding TxtTotalPaymentHeader}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="{Binding SessionTotalPaymentsDisplay}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource ActiveGreenBrush}" HorizontalAlignment="Right"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Footer Actions -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="1.3*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Button Grid.Column="0"
+                                Content="{Binding TxtCancelBtn}"
+                                Command="{Binding CancelUnicentaCloseRegisterCommand}"
+                                Style="{StaticResource PosSecondaryButton}"
+                                Height="44"
+                                FontSize="14"/>
+
+                        <Button Grid.Column="2"
+                                Content="{Binding TxtConfirmCloseBtn}"
+                                Command="{Binding ExecuteUnicentaCloseAndReopenCommand}"
+                                Style="{StaticResource PosDangerButton}"
+                                Height="44"
+                                FontSize="14"
+                                FontWeight="Bold"/>
                     </Grid>
                 </StackPanel>
             </ContentControl>

@@ -435,6 +435,9 @@ public partial class PosRegisterViewModel : ViewModelBase
     private bool _isUnicentaChangeModalOpen;
 
     [ObservableProperty]
+    private bool _isUnicentaCloseConfirmModalOpen;
+
+    [ObservableProperty]
     private bool _unicentaPrintOnPayment = true;
 
     public string UnicentaGivenDisplay => CurrencyFormatter.Format(AmountTendered);
@@ -1198,6 +1201,11 @@ public partial class PosRegisterViewModel : ViewModelBase
     public string TxtCashCountLabel => IsArabicPos ? "عد النقد" : "Cash Count";
     public string TxtClosingNoteLabel => IsArabicPos ? "ملاحظة الإغلاق" : "Closing note";
     public string TxtClosingNotePlaceholder => IsArabicPos ? "أضف ملاحظة إغلاق..." : "Add a closing note...";
+    public string TxtCloseConfirmTitle => IsArabicPos ? "تأكيد إغلاق الصندوق" : "Close Register?";
+    public string TxtCloseConfirmMessage => IsArabicPos
+        ? "سيتم إغلاق الجلسة الحالية، وطباعة تقرير تفاصيل المبيعات، وفتح جلسة جديدة تلقائياً. هل تريد المتابعة؟"
+        : "This will close the current session, print the sales details report, and automatically open a new session. Do you want to continue?";
+    public string TxtConfirmCloseBtn => IsArabicPos ? "نعم، إغلاق الصندوق" : "Yes, Close Register";
     public string TxtCashInOutBtn => IsArabicPos ? "إيداع/سحب" : "Cash In/Out";
     public string TxtDailySaleBtn => IsArabicPos ? "المبيعات اليومية ⤓" : "Daily Sale ⤓";
     public string TxtOhSnapTitle => IsArabicPos ? "تنبيه !" : "Oh snap !";
@@ -1293,6 +1301,9 @@ public partial class PosRegisterViewModel : ViewModelBase
         OnPropertyChanged(nameof(TxtDraftOrdersWarningMsg));
         OnPropertyChanged(nameof(TxtReviewOrdersBtn));
         OnPropertyChanged(nameof(TxtCancelOrdersBtn));
+        OnPropertyChanged(nameof(TxtCloseConfirmTitle));
+        OnPropertyChanged(nameof(TxtCloseConfirmMessage));
+        OnPropertyChanged(nameof(TxtConfirmCloseBtn));
         OnPropertyChanged(nameof(TxtDeleteOrderBtn));
         OnPropertyChanged(nameof(TxtAddNewOrderBtn));
         OnPropertyChanged(nameof(TxtPayWithoutAccountBtn));
@@ -1724,6 +1735,7 @@ public partial class PosRegisterViewModel : ViewModelBase
 
         IsUnicentaPaymentModalOpen = false;
         IsUnicentaChangeModalOpen = false;
+        IsUnicentaCloseConfirmModalOpen = false;
         UnicentaPrintOnPayment = config.IsAutomaticReceiptPrintingEnabled;
 
         // Unicenta oPos has no landing/opening-control screen: open a session immediately.
@@ -4041,6 +4053,7 @@ public partial class PosRegisterViewModel : ViewModelBase
         IsDraftOrdersWarningModalOpen = false;
         IsPaymentViewOpen = false;
         IsPaymentConfirmationOpen = false;
+        IsUnicentaCloseConfirmModalOpen = false;
         IsPosLandingScreenOpen = false;
 
         LogoutFromPosRequested?.Invoke();
@@ -4659,10 +4672,23 @@ public partial class PosRegisterViewModel : ViewModelBase
 
     // ==================== UNICENTA CLOSE REGISTER (AUTO-REOPEN) ====================
     [RelayCommand]
+    public void RequestUnicentaCloseRegister()
+    {
+        IsUnicentaCloseConfirmModalOpen = true;
+    }
+
+    [RelayCommand]
+    public void CancelUnicentaCloseRegister()
+    {
+        IsUnicentaCloseConfirmModalOpen = false;
+    }
+
+    [RelayCommand]
     public async Task OpenUnicentaCloseRegisterViewAsync()
     {
         IsUnicentaPaymentModalOpen = false;
         IsUnicentaChangeModalOpen = false;
+        IsUnicentaCloseConfirmModalOpen = false;
         IsPaymentViewOpen = false;
         IsPaymentConfirmationOpen = false;
 
@@ -4731,6 +4757,7 @@ public partial class PosRegisterViewModel : ViewModelBase
     [RelayCommand]
     public async Task ExecuteUnicentaCloseAndReopenAsync()
     {
+        IsUnicentaCloseConfirmModalOpen = false;
         if (CurrentConfig == null) return;
 
         try

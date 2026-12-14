@@ -79,6 +79,21 @@ public partial class PosRegisterView : UserControl
             e.Handled = true;
             return;
         }
+        else if (VM.IsUnicentaCloseConfirmModalOpen)
+        {
+            if (e.Key == Key.Enter)
+            {
+                VM.ExecuteUnicentaCloseAndReopenCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.Escape)
+            {
+                VM.CancelUnicentaCloseRegisterCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+        }
 
         if (VM.IsPosLandingScreenOpen || VM.IsOpeningControlModalOpen || VM.IsClosingRegisterModalOpen ||
             VM.IsHamburgerMenuOpen || VM.IsDraftOrdersWarningModalOpen || VM.IsNoteModalOpen)

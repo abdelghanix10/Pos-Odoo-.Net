@@ -331,15 +331,27 @@
                                 <TextBlock Text="POS ROLES &amp; TERMINAL SECURITY" Style="{StaticResource PosSectionHeaderTextStyle}" Margin="0,0,0,10"/>
 
                                 <Grid Margin="0,0,0,10">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="0.7*"/></Grid.ColumnDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="0.7*"/>
+                                    </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
                                         <TextBlock Text="User Role" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                                         <ComboBox ItemsSource="{Binding AvailableRoles}" SelectedItem="{Binding SelectedRole, Mode=TwoWay}" Style="{StaticResource OdooFilterComboBoxStyle}" Height="34"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="2">
+                                    <!-- Spacer collapses with the register column (Auto width -> 0) -->
+                                    <Border Grid.Column="1" Width="10"
+                                            Visibility="{Binding IsPosOnly, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                    <StackPanel Grid.Column="2" MinWidth="140"
+                                                Visibility="{Binding IsPosOnly, Converter={StaticResource BooleanToVisibilityConverter}}">
                                         <TextBlock Text="Assigned POS Register" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                                         <ComboBox ItemsSource="{Binding AvailablePosConfigs}" SelectedItem="{Binding SelectedPosConfig, Mode=TwoWay}" DisplayMemberPath="Name" Style="{StaticResource OdooFilterComboBoxStyle}" Height="34"/>
                                     </StackPanel>
+                                    <Border Grid.Column="3" Width="10"
+                                            Visibility="{Binding IsPosOnly, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                                     <StackPanel Grid.Column="4">
                                         <TextBlock Text="Security PIN" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                                         <Border Style="{StaticResource PosInputBorderStyle}" Height="34"><TextBox Text="{Binding Pin, UpdateSourceTrigger=PropertyChanged}" MaxLength="6" Background="Transparent" BorderThickness="0" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/></Border>

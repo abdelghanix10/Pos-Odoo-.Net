@@ -68,6 +68,7 @@ public class PosSettingsViewModel : INotifyPropertyChanged
     private string _numbersFirstOrProducts = "products";
     private string _posLayout = "standard";
     private string _paymentLayout = "standard";
+    private string _posAppLayout = "odoo";
 
     // Receipt Designs Editor
     private ReceiptDesignRecord? _editingReceiptDesign;
@@ -787,6 +788,45 @@ public class PosSettingsViewModel : INotifyPropertyChanged
         set { if (value) PaymentLayout = "centered"; }
     }
 
+    // 16. POS Interface Layout ("odoo" or "unicenta")
+    public string PosAppLayout
+    {
+        get => _posAppLayout;
+        set
+        {
+            string normalized = string.IsNullOrWhiteSpace(value) ? "odoo" : value.Trim().ToLowerInvariant();
+            if (_posAppLayout != normalized)
+            {
+                _posAppLayout = normalized;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsOdooAppLayoutSelected));
+                OnPropertyChanged(nameof(IsUnicentaLayoutSelected));
+                OnPropertyChanged(nameof(OdooLayoutSettingsVisibility));
+                OnPropertyChanged(nameof(OdooLayoutSpacerHeight));
+                AutoSaveIfLoaded();
+            }
+        }
+    }
+
+    public bool IsOdooAppLayoutSelected
+    {
+        get => !string.Equals(_posAppLayout, "unicenta", StringComparison.OrdinalIgnoreCase);
+        set { if (value) PosAppLayout = "odoo"; }
+    }
+
+    public bool IsUnicentaLayoutSelected
+    {
+        get => string.Equals(_posAppLayout, "unicenta", StringComparison.OrdinalIgnoreCase);
+        set { if (value) PosAppLayout = "unicenta"; }
+    }
+
+    public Visibility OdooLayoutSettingsVisibility =>
+        IsOdooAppLayoutSelected ? Visibility.Visible : Visibility.Collapsed;
+
+    // Collapses the spacer rows around the Odoo-only block so Unicenta leaves no vertical gap.
+    public GridLength OdooLayoutSpacerHeight =>
+        IsOdooAppLayoutSelected ? new GridLength(20) : new GridLength(0);
+
     // =========================================================================
     // RECEIPT DESIGNS EDITOR PROPERTIES
     // =========================================================================
@@ -1084,6 +1124,7 @@ public class PosSettingsViewModel : INotifyPropertyChanged
             NumbersFirstOrProducts = string.IsNullOrWhiteSpace(config.NumbersFirstOrProducts) ? "products" : config.NumbersFirstOrProducts;
             PosLayout = string.IsNullOrWhiteSpace(config.PosLayout) ? "standard" : config.PosLayout;
             PaymentLayout = string.IsNullOrWhiteSpace(config.PaymentLayout) ? "standard" : config.PaymentLayout;
+            PosAppLayout = string.IsNullOrWhiteSpace(config.PosAppLayout) ? "odoo" : config.PosAppLayout;
         }
         finally
         {
@@ -1157,6 +1198,7 @@ public class PosSettingsViewModel : INotifyPropertyChanged
         _selectedConfig.NumbersFirstOrProducts = NumbersFirstOrProducts;
         _selectedConfig.PosLayout = PosLayout;
         _selectedConfig.PaymentLayout = PaymentLayout;
+        _selectedConfig.PosAppLayout = PosAppLayout;
 
         await SqliteDatabaseService.Instance.SavePosConfigSettingsAsync(_selectedConfig);
         SettingsSaved?.Invoke();

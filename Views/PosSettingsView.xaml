@@ -288,9 +288,9 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="20"/>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="20"/>
+                            <RowDefinition Height="{Binding OdooLayoutSpacerHeight}"/>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="20"/>
+                            <RowDefinition Height="{Binding OdooLayoutSpacerHeight}"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
@@ -455,70 +455,106 @@
                             </Border>
                         </Grid>
 
-                        <!-- Numbers first, or products -->
-                        <Border Grid.Row="8" Grid.Column="0" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="2,0,0,0" Padding="12,0,0,0" Margin="28,0,0,0">
-                            <StackPanel>
-                                <TextBlock Text="Numbers first, or products" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
-                                <TextBlock Text="Select products first, or type quantity on numpad before tapping a product" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,8"/>
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton Content="Products first" IsChecked="{Binding IsProductsFirst, Mode=TwoWay}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Margin="0,0,18,0" Cursor="Hand"/>
-                                    <RadioButton Content="Numbers first" IsChecked="{Binding IsNumbersFirst, Mode=TwoWay}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Cursor="Hand"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- POS Register Layout -->
-                        <Border Grid.Row="8" Grid.Column="2" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="2,0,0,0" Padding="12,0,0,0" Margin="28,0,0,0">
-                            <StackPanel>
-                                <TextBlock Text="POS Register Layout" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
-                                <TextBlock Text="Standard Odoo layout or Split 4-quadrant layout" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,8"/>
-                                <StackPanel>
-                                    <RadioButton Content="Standard (Left Cart / Right Products)" IsChecked="{Binding IsStandardLayoutSelected, Mode=TwoWay}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Margin="0,0,0,6" Cursor="Hand"/>
-                                    <RadioButton Content="Split (Top Order &amp; Numpad / Bottom Grid)" IsChecked="{Binding IsSplitLayoutSelected, Mode=TwoWay}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Cursor="Hand"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- POS Payment View Layout -->
-                        <Border Grid.Row="10" Grid.Column="0" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="2,0,0,0" Padding="12,0,0,0" Margin="28,0,0,0">
-                            <StackPanel>
-                                <TextBlock Text="POS Payment View Layout" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
-                                <TextBlock Text="Standard split payment screen or compact centered layout" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,8"/>
-                                <StackPanel>
-                                    <RadioButton Content="Standard Payment (Left Numpad / Right Total)" IsChecked="{Binding IsStandardPaymentLayoutSelected, Mode=TwoWay}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Margin="0,0,0,6" Cursor="Hand"/>
-                                    <RadioButton Content="Centered Payment (Compact Single Column)" IsChecked="{Binding IsCenteredPaymentLayoutSelected, Mode=TwoWay}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Cursor="Hand"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-                        <!-- Hide Product Price on Product Cards -->
-                        <Grid Grid.Row="10" Grid.Column="2">
+                        <!-- POS Interface Layout + Hide Product Price -->
+                        <Grid Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,0,0,20">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="24"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <CheckBox Grid.Column="0"
-                                      Style="{StaticResource OdooPurpleCheckBoxStyle}"
-                                      IsChecked="{Binding IsHideProductPriceEnabled, Mode=TwoWay}"/>
-                            <Border Grid.Column="1"
-                                    BorderBrush="{StaticResource SubtleBorderBrush}"
-                                    BorderThickness="2,0,0,0"
-                                    Padding="12,0,0,0">
+
+                            <Border Grid.Column="0" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="2,0,0,0" Padding="12,0,0,0" Margin="28,0,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="Hide Product Price"
-                                               FontSize="13.5"
-                                               FontWeight="Bold"
-                                               Foreground="{StaticResource PrimaryTextBrush}"/>
-                                    <TextBlock Text="Hide the product price below the product name on POS product cards"
-                                               FontSize="12"
-                                               Foreground="{StaticResource SecondaryTextBrush}"
-                                               TextWrapping="Wrap"
-                                               Margin="0,2,0,0"/>
+                                    <TextBlock Text="POS Interface Mode" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
+                                    <TextBlock Text="Choose between standard Odoo POS or Unicenta oPos terminal layout" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                                    <StackPanel>
+                                        <RadioButton Content="Pos Odoo Layout (Default)" IsChecked="{Binding IsOdooAppLayoutSelected, Mode=TwoWay}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Margin="0,0,0,6" Cursor="Hand"/>
+                                        <RadioButton Content="Unicenta oPos Layout" IsChecked="{Binding IsUnicentaLayoutSelected, Mode=TwoWay}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Cursor="Hand"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Hide Product Price on Product Cards -->
+                            <Grid Grid.Column="2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox Grid.Column="0"
+                                          Style="{StaticResource OdooPurpleCheckBoxStyle}"
+                                          IsChecked="{Binding IsHideProductPriceEnabled, Mode=TwoWay}"/>
+                                <Border Grid.Column="1"
+                                        BorderBrush="{StaticResource SubtleBorderBrush}"
+                                        BorderThickness="2,0,0,0"
+                                        Padding="12,0,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Hide Product Price"
+                                                   FontSize="13.5"
+                                                   FontWeight="Bold"
+                                                   Foreground="{StaticResource PrimaryTextBrush}"/>
+                                        <TextBlock Text="Hide the product price below the product name on POS product cards"
+                                                   FontSize="12"
+                                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Grid>
+
+                        <!-- Odoo-Only Layout Settings (collapsed when Unicenta oPos Layout is selected) -->
+                        <Grid Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="3"
+                              Visibility="{Binding OdooLayoutSettingsVisibility}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="24"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="20"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Numbers first, or products -->
+                            <Border Grid.Row="0" Grid.Column="0" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="2,0,0,0" Padding="12,0,0,0" Margin="28,0,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Numbers first, or products" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
+                                    <TextBlock Text="Select products first, or type quantity on numpad before tapping a product" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton Content="Products first" IsChecked="{Binding IsProductsFirst, Mode=TwoWay}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Margin="0,0,18,0" Cursor="Hand"/>
+                                        <RadioButton Content="Numbers first" IsChecked="{Binding IsNumbersFirst, Mode=TwoWay}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Cursor="Hand"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- POS Register Layout -->
+                            <Border Grid.Row="0" Grid.Column="2" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="2,0,0,0" Padding="12,0,0,0" Margin="28,0,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="POS Register Layout" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
+                                    <TextBlock Text="Standard Odoo layout or Split 4-quadrant layout" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                                    <StackPanel>
+                                        <RadioButton Content="Standard (Left Cart / Right Products)" IsChecked="{Binding IsStandardLayoutSelected, Mode=TwoWay}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Margin="0,0,0,6" Cursor="Hand"/>
+                                        <RadioButton Content="Split (Top Order &amp; Numpad / Bottom Grid)" IsChecked="{Binding IsSplitLayoutSelected, Mode=TwoWay}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Cursor="Hand"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- POS Payment View Layout -->
+                            <Border Grid.Row="2" Grid.Column="0" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="2,0,0,0" Padding="12,0,0,0" Margin="28,0,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="POS Payment View Layout" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
+                                    <TextBlock Text="Standard split payment screen or compact centered layout" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                                    <StackPanel>
+                                        <RadioButton Content="Standard Payment (Left Numpad / Right Total)" IsChecked="{Binding IsStandardPaymentLayoutSelected, Mode=TwoWay}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Margin="0,0,0,6" Cursor="Hand"/>
+                                        <RadioButton Content="Centered Payment (Compact Single Column)" IsChecked="{Binding IsCenteredPaymentLayoutSelected, Mode=TwoWay}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" Cursor="Hand"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                         </Grid>
 
                         <!-- Show Cash & Change on Order Cards -->
-                        <Grid Grid.Row="12" Grid.Column="0">
+                        <Grid Grid.Row="12" Grid.Column="0" Grid.ColumnSpan="3">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>

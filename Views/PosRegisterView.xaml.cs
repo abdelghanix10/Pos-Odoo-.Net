@@ -58,6 +58,28 @@ public partial class PosRegisterView : UserControl
         if (Keyboard.FocusedElement is TextBox)
             return;
 
+        if (VM.IsUnicentaPaymentModalOpen)
+        {
+            if (e.Key == Key.Enter && VM.CanValidatePayment)
+            {
+                VM.ValidateUnicentaPaymentCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.Escape)
+            {
+                VM.CancelUnicentaPaymentModalCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+        }
+        else if (VM.IsUnicentaChangeModalOpen && (e.Key == Key.Enter || e.Key == Key.Escape))
+        {
+            VM.ConfirmUnicentaChangeModalCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         if (VM.IsPosLandingScreenOpen || VM.IsOpeningControlModalOpen || VM.IsClosingRegisterModalOpen ||
             VM.IsHamburgerMenuOpen || VM.IsDraftOrdersWarningModalOpen || VM.IsNoteModalOpen)
         {
@@ -76,12 +98,22 @@ public partial class PosRegisterView : UserControl
 
         if (keyToken == null) return;
 
-        if (VM.IsPaymentViewOpen)
+        if (VM.IsUnicentaPaymentModalOpen)
         {
             VM.PaymentNumpadKeyCommand.Execute(keyToken);
             e.Handled = true;
         }
-        else if (VM.IsRegisterViewActive)
+        else if (VM.IsOdooPaymentViewOpen)
+        {
+            VM.PaymentNumpadKeyCommand.Execute(keyToken);
+            e.Handled = true;
+        }
+        else if (VM.IsUnicentaRegisterViewActive)
+        {
+            VM.UnicentaNumpadKeyCommand.Execute(keyToken);
+            e.Handled = true;
+        }
+        else if (VM.IsOdooRegisterViewActive)
         {
             VM.NumpadKeyCommand.Execute(keyToken);
             e.Handled = true;

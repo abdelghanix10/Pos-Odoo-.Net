@@ -163,6 +163,9 @@ public partial class PosRegisterViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsStandardPosLayout));
         OnPropertyChanged(nameof(IsProductPriceVisible));
         OnPropertyChanged(nameof(IsShowCashChangeVisible));
+        OnPropertyChanged(nameof(IsUnicentaLayout));
+        OnPropertyChanged(nameof(IsOdooLayout));
+        NotifyViewStatesChanged();
         UpdateLandingState();
         if (IsRegisterClosedForLanding)
         {
@@ -398,6 +401,36 @@ public partial class PosRegisterViewModel : ViewModelBase
     public bool IsOrdersViewActive => ActivePosView == "Orders" && !IsPaymentViewOpen && !IsPaymentConfirmationOpen;
     public bool IsProductSearchVisible => ActivePosView == "Register" && !IsPaymentViewOpen && !IsPaymentConfirmationOpen;
     public bool IsTopBarcodeVisible => !IsPaymentViewOpen && !IsPaymentConfirmationOpen;
+
+    // ==================== UNICENTA OPOS LAYOUT STATE ====================
+    public bool IsUnicentaLayout => CurrentConfig?.IsUnicentaLayout == true;
+    public bool IsOdooLayout => !IsUnicentaLayout;
+
+    public bool IsOdooRegisterViewActive => IsOdooLayout && IsRegisterViewActive;
+    public bool IsOdooOrdersViewActive => IsOdooLayout && IsOrdersViewActive;
+    public bool IsOdooPaymentViewOpen => IsOdooLayout && IsPaymentViewOpen;
+
+    public bool IsUnicentaRegisterViewActive => IsUnicentaLayout && ActivePosView == "Register";
+    public bool IsUnicentaOrdersViewActive => IsUnicentaLayout && ActivePosView == "Orders";
+    public bool IsUnicentaCloseRegisterViewActive => IsUnicentaLayout && ActivePosView == "UnicentaCloseRegister";
+
+    [ObservableProperty]
+    private bool _isUnicentaSidebarCollapsed;
+
+    [ObservableProperty]
+    private bool _isUnicentaPaymentModalOpen;
+
+    [ObservableProperty]
+    private bool _isUnicentaChangeModalOpen;
+
+    [ObservableProperty]
+    private bool _unicentaPrintOnPayment = true;
+
+    public string UnicentaGivenDisplay => CurrencyFormatter.Format(AmountTendered);
+    public string UnicentaPaymentChangeDisplay => CurrencyFormatter.Format(Math.Max(0.00m, AmountTendered - AmountDue));
+    public string UnicentaPaymentInputDisplay => string.IsNullOrEmpty(_paymentInputBuffer)
+        ? AmountTendered.ToString("0.00", CultureInfo.InvariantCulture)
+        : _paymentInputBuffer;
 
     // ==================== DRAFT ORDERS & TABS ====================
     [ObservableProperty]
@@ -790,6 +823,9 @@ public partial class PosRegisterViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasPaymentTendered));
         OnPropertyChanged(nameof(PaymentPrimaryButtonText));
         OnPropertyChanged(nameof(SelectedPaymentMethodDisplay));
+        OnPropertyChanged(nameof(UnicentaGivenDisplay));
+        OnPropertyChanged(nameof(UnicentaPaymentChangeDisplay));
+        OnPropertyChanged(nameof(UnicentaPaymentInputDisplay));
 
         foreach (var pm in AvailablePaymentMethods)
         {
@@ -1408,6 +1444,14 @@ public partial class PosRegisterViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsShowCashChangeVisible));
         OnPropertyChanged(nameof(InPosTotalLabel));
         OnPropertyChanged(nameof(IsAllCategoriesSelected));
+        OnPropertyChanged(nameof(IsUnicentaLayout));
+        OnPropertyChanged(nameof(IsOdooLayout));
+        OnPropertyChanged(nameof(IsOdooRegisterViewActive));
+        OnPropertyChanged(nameof(IsOdooOrdersViewActive));
+        OnPropertyChanged(nameof(IsOdooPaymentViewOpen));
+        OnPropertyChanged(nameof(IsUnicentaRegisterViewActive));
+        OnPropertyChanged(nameof(IsUnicentaOrdersViewActive));
+        OnPropertyChanged(nameof(IsUnicentaCloseRegisterViewActive));
     }
 
     private void ScheduleDraftPersistence(PosDraftOrder? draft)
@@ -1507,6 +1551,7 @@ public partial class PosRegisterViewModel : ViewModelBase
                 config.PosLayout = fresh.PosLayout;
                 config.PaymentLayout = fresh.PaymentLayout;
                 config.IsHideProductPriceEnabled = fresh.IsHideProductPriceEnabled;
+                config.PosAppLayout = fresh.PosAppLayout;
             }
         }
         catch { }
@@ -1638,6 +1683,22 @@ public partial class PosRegisterViewModel : ViewModelBase
         NotifyViewStatesChanged();
 
         IsPosOnlyMode = isPosOnlyMode || (activeUser?.IsPosOnly ?? false);
+
+        IsUnicentaPaymentModalOpen = false;
+        IsUnicentaChangeModalOpen = false;
+        UnicentaPrintOnPayment = config.IsAutomaticReceiptPrintingEnabled;
+
+        // Unicenta oPos has no landing/opening-control screen: open a session immediately.
+        if (config.IsUnicentaLayout && (config.IsClosed || config.IsOpeningControl))
+        {
+            config.OpeningBalance = config.IsHideOpeningCashControlEnabled
+                ? config.DefaultOpeningCashAmount
+                : defaultCash;
+            await AutoOpenSessionDirectAsync(config.OpeningBalance);
+            IsPosLandingScreenOpen = false;
+            IsOpeningControlModalOpen = false;
+            return;
+        }
 
         // POS-only users always land on the Opening Control screen (no dashboard/sidebar)
         if (IsPosOnlyMode)
@@ -2308,8 +2369,10 @@ public partial class PosRegisterViewModel : ViewModelBase
         decimal targetPrice = customPrice ?? product.ListPrice;
 
         // Setting 13: Numbers First mode - use typed pending quantity if set
+        // Unicenta oPos is always numbers-first regardless of the Odoo-layout setting.
         decimal qtyToAdd = 1m;
-        if (CurrentConfig?.IsNumbersFirst == true && HasPendingProductQuantity && PendingProductQuantity > 0m)
+        bool numbersFirst = CurrentConfig?.IsNumbersFirst == true || IsUnicentaLayout;
+        if (numbersFirst && HasPendingProductQuantity && PendingProductQuantity > 0m)
         {
             qtyToAdd = PendingProductQuantity;
             _numbersFirstBuffer = string.Empty;
@@ -4329,5 +4392,359 @@ public partial class PosRegisterViewModel : ViewModelBase
         _toastTimer.Stop();
         _toastTimer.Start();
         PosMessageRequested?.Invoke(message);
+    }
+
+    // ==================== UNICENTA OPOS COMMANDS ====================
+
+    [RelayCommand]
+    public void ToggleUnicentaSidebar()
+    {
+        IsUnicentaSidebarCollapsed = !IsUnicentaSidebarCollapsed;
+    }
+
+    [RelayCommand]
+    public void DeleteSelectedLine()
+    {
+        DeleteSelectedCartLine();
+    }
+
+    [RelayCommand]
+    public async Task DeleteCurrentOrderAsync()
+    {
+        if (CurrentOrder == null) return;
+        await CloseDraftOrderAsync(CurrentOrder);
+    }
+
+    [RelayCommand]
+    public void UnicentaNumpadKey(string key)
+    {
+        if (key == "=")
+        {
+            OpenUnicentaPaymentModal();
+            return;
+        }
+
+        if (key == "CE")
+        {
+            PendingQuantityClear();
+            return;
+        }
+
+        if (key == "⌫" || key == "Back")
+        {
+            PendingQuantityBackspace();
+            return;
+        }
+
+        if (key == "+" || key == "Plus")
+        {
+            if (!HasPendingProductQuantity && SelectedCartLine != null && CurrentOrder != null)
+            {
+                SelectedCartLine.Quantity = Math.Round(SelectedCartLine.Quantity + 1m, 2);
+                CurrentOrder.NotifyTotalsChanged();
+                UpdateProductCartQuantities();
+                ScheduleDraftPersistence(CurrentOrder);
+            }
+            else
+            {
+                PendingProductQuantity = Math.Round(PendingProductQuantity + 1m, 2);
+                _numbersFirstBuffer = PendingProductQuantity.ToString("0.##", CultureInfo.InvariantCulture);
+                HasPendingProductQuantity = true;
+                OnPropertyChanged(nameof(NumbersFirstDisplayText));
+            }
+            return;
+        }
+
+        if (key == "-" || key == "Minus")
+        {
+            if (!HasPendingProductQuantity && SelectedCartLine != null && CurrentOrder != null)
+            {
+                if (SelectedCartLine.Quantity > 1m)
+                {
+                    SelectedCartLine.Quantity = Math.Round(SelectedCartLine.Quantity - 1m, 2);
+                    CurrentOrder.NotifyTotalsChanged();
+                    UpdateProductCartQuantities();
+                    ScheduleDraftPersistence(CurrentOrder);
+                }
+                else
+                {
+                    DeleteSelectedCartLine();
+                }
+            }
+            else
+            {
+                PendingProductQuantity = Math.Max(1m, Math.Round(PendingProductQuantity - 1m, 2));
+                _numbersFirstBuffer = PendingProductQuantity.ToString("0.##", CultureInfo.InvariantCulture);
+                HasPendingProductQuantity = true;
+                OnPropertyChanged(nameof(NumbersFirstDisplayText));
+            }
+            return;
+        }
+
+        // Digits 0-9 and '.' always populate the Next Qty buffer (Numbers-First)
+        if (key == ".")
+        {
+            if (_numbersFirstBuffer.Contains('.')) return;
+            _numbersFirstBuffer = string.IsNullOrEmpty(_numbersFirstBuffer) ? "0." : _numbersFirstBuffer + ".";
+        }
+        else if (!string.IsNullOrEmpty(key) && char.IsDigit(key[0]))
+        {
+            int dotIdx = _numbersFirstBuffer.IndexOf('.');
+            if (dotIdx >= 0 && (_numbersFirstBuffer.Length - dotIdx - 1) >= 2)
+                return;
+            _numbersFirstBuffer = _numbersFirstBuffer == "0" ? key : _numbersFirstBuffer + key;
+        }
+
+        if (decimal.TryParse(_numbersFirstBuffer, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal val))
+        {
+            PendingProductQuantity = Math.Round(val, 2);
+            HasPendingProductQuantity = true;
+        }
+        OnPropertyChanged(nameof(NumbersFirstDisplayText));
+    }
+
+    // ==================== UNICENTA PAYMENT POPUP ====================
+    [RelayCommand]
+    public void OpenUnicentaPaymentModal()
+    {
+        if (CurrentOrder == null || !CurrentOrder.HasItems) return;
+
+        AmountDue = CurrentOrder.TotalAmount;
+        AmountTendered = AmountDue; // Allows immediate ✓ for exact payment, replaced on first tap
+        ChangeDue = 0.00m;
+        _paymentInputBuffer = string.Empty;
+        _isFirstPaymentDigit = true;
+
+        var defaultMethod = AvailablePaymentMethods.FirstOrDefault();
+        SelectedPaymentMethod = defaultMethod?.Name ?? "Cash";
+        SelectedPaymentMethodOdooId = defaultMethod?.OdooId;
+        UnicentaPrintOnPayment = CurrentConfig?.IsAutomaticReceiptPrintingEnabled ?? true;
+
+        NotifyPaymentCalculationsChanged();
+        IsUnicentaPaymentModalOpen = true;
+    }
+
+    [RelayCommand]
+    public void CancelUnicentaPaymentModal()
+    {
+        IsUnicentaPaymentModalOpen = false;
+    }
+
+    [RelayCommand]
+    public void ToggleUnicentaPrintOnPayment()
+    {
+        UnicentaPrintOnPayment = !UnicentaPrintOnPayment;
+    }
+
+    [RelayCommand]
+    public void UnicentaQuickTender(string amountStr)
+    {
+        if (!decimal.TryParse(amountStr, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal add))
+            return;
+
+        if (_isFirstPaymentDigit)
+        {
+            AmountTendered = Math.Round(add, 2);
+            _isFirstPaymentDigit = false;
+        }
+        else
+        {
+            AmountTendered = Math.Round(AmountTendered + add, 2);
+        }
+
+        _paymentInputBuffer = AmountTendered.ToString("0.##", CultureInfo.InvariantCulture);
+        ChangeDue = Math.Max(0.00m, AmountTendered - AmountDue);
+        NotifyPaymentCalculationsChanged();
+    }
+
+    [RelayCommand]
+    public async Task ValidateUnicentaPaymentAsync()
+    {
+        if (CurrentOrder == null || !CurrentOrder.HasItems) return;
+        if (!CanValidatePayment) return;
+
+        // ValidatePaymentAsync opens the full-screen confirmation and auto-prints when
+        // IsAutomaticReceiptPrintingEnabled. Unicenta swaps that for the Change popup.
+        bool prevAutoPrint = CurrentConfig?.IsAutomaticReceiptPrintingEnabled ?? false;
+        await ValidatePaymentAsync();
+
+        IsPaymentConfirmationOpen = false;
+        IsUnicentaPaymentModalOpen = false;
+
+        if (UnicentaPrintOnPayment && !prevAutoPrint && _lastPaidOrder != null)
+        {
+            ExecuteOrderReceiptPrint(_lastPaidOrder, isAutoPrint: false, overrideDesign: ResolvePrintButtonReceiptDesign());
+        }
+
+        IsUnicentaChangeModalOpen = true;
+    }
+
+    [RelayCommand]
+    public void ConfirmUnicentaChangeModal()
+    {
+        IsUnicentaChangeModalOpen = false;
+        ContinueAfterPayment();
+    }
+
+    // ==================== UNICENTA CLOSE REGISTER (AUTO-REOPEN) ====================
+    [RelayCommand]
+    public async Task OpenUnicentaCloseRegisterViewAsync()
+    {
+        IsUnicentaPaymentModalOpen = false;
+        IsUnicentaChangeModalOpen = false;
+        IsPaymentViewOpen = false;
+        IsPaymentConfirmationOpen = false;
+
+        await UpdateSessionBreakdownAsync();
+        await LoadLastSessionInfoAsync();
+
+        ActivePosView = "UnicentaCloseRegister";
+    }
+
+    private async Task AutoOpenSessionDirectAsync(decimal openingBalance)
+    {
+        if (CurrentConfig == null) return;
+
+        int cfgId = CurrentConfig.OdooId;
+        int? sessId = CurrentConfig.IsClosed ? null : CurrentConfig.CurrentSessionId;
+        string cfgName = CurrentConfig.Name;
+
+        var (localSessId, resolvedSessOdooId, resolvedSessName) =
+            await SqliteDatabaseService.Instance.UpdateSessionOpeningControlAsync(
+                cfgId,
+                sessId,
+                openingBalance,
+                string.Empty,
+                cfgName,
+                EffectiveUserId,
+                EffectiveCashierName,
+                enqueueForOdooSync: true);
+
+        CurrentConfig.CurrentSessionState = "opened";
+        CurrentConfig.OpeningBalance = openingBalance;
+        CurrentConfig.CurrentSessionId = resolvedSessOdooId ?? (int)localSessId;
+        CurrentConfig.CurrentSessionName = resolvedSessName;
+        CurrentConfig.ActiveUserId = EffectiveUserId;
+        CurrentConfig.ActiveUserName = EffectiveCashierName;
+        CurrentSessionNameDisplay = resolvedSessName;
+
+        CurrentSession = new PosSessionRecord
+        {
+            Id = localSessId,
+            OdooId = resolvedSessOdooId,
+            Name = resolvedSessName,
+            PosConfigId = cfgId,
+            PosConfigName = cfgName,
+            UserId = EffectiveUserId,
+            UserName = EffectiveCashierName,
+            StartAt = DateTime.Now,
+            State = "opened",
+            OpeningBalance = openingBalance
+        };
+
+        SessionTotalOrdersCount = 0;
+        SessionTotalPaymentsAmount = 0.00m;
+        CashOpening = openingBalance;
+        CashPayments = 0.00m;
+        CashInOut = 0.00m;
+        CashCounted = openingBalance;
+        ClosingCashCount = openingBalance.ToString("0.00", CultureInfo.InvariantCulture);
+
+        _allInPosOrders.Clear();
+        _isInPosOrdersDirty = true;
+        FilterInPosOrders();
+        UpdateSessionBreakdownFromMemory();
+    }
+
+    [RelayCommand]
+    public async Task ExecuteUnicentaCloseAndReopenAsync()
+    {
+        if (CurrentConfig == null) return;
+
+        try
+        {
+            int cfgId = CurrentConfig.OdooId;
+            int sessId = CurrentConfig.CurrentSessionId ?? 1;
+
+            // Clear any draft orders before closing so the session closes cleanly without blocking
+            await SqliteDatabaseService.Instance.CancelAllSessionDraftOrdersAsync(sessId, CurrentConfig.Name);
+            DraftOrders.Clear();
+            CreateNewDraftOrderInternal(persistPrevious: false);
+
+            await RefreshBoundConfigSessionAsync();
+            sessId = CurrentConfig.CurrentSessionId ?? sessId;
+
+            decimal counted = CashOpening + CashPayments + CashInOut;
+            DateTime closedAt = DateTime.Now;
+
+            // 1. Close current session
+            await SqliteDatabaseService.Instance.CloseSessionAsync(
+                cfgId,
+                sessId,
+                counted,
+                ClosingNote,
+                enqueueForOdooSync: true);
+
+            CurrentConfig.CurrentSessionState = "closed";
+            CurrentConfig.LastClosingBalance = counted;
+            CurrentConfig.LastClosingDate = closedAt;
+
+            var closedOrders = _allInPosOrders
+                .Where(o => OrderMatchesCurrentSession(o) && !o.IsCancelled && !o.IsDraft)
+                .ToList();
+
+            var closedSessionSnapshot = new PosSessionRecord
+            {
+                Id = CurrentSession?.Id ?? 0,
+                OdooId = CurrentSession?.OdooId ?? sessId,
+                Name = CurrentConfig.CurrentSessionName ?? $"{ActiveShopName}/00001",
+                PosConfigId = cfgId,
+                PosConfigName = ActiveShopName,
+                UserName = CashierName,
+                State = "closed",
+                StartAt = CurrentSession?.StartAt ?? closedAt,
+                StopAt = closedAt,
+                OrdersCount = closedOrders.Count,
+                TotalPaymentsAmount = closedOrders.Sum(o => o.AmountTotal),
+                OpeningBalance = CurrentConfig.OpeningBalance,
+                ClosingBalance = counted
+            };
+
+            // 2. Print session details report
+            TriggerSalesDetailsReportPrint(closedSessionSnapshot, closedOrders);
+
+            // 3. Automatically open a new session (no manual initiation needed)
+            decimal nextOpeningBalance = CurrentConfig.IsHideOpeningCashControlEnabled
+                ? CurrentConfig.DefaultOpeningCashAmount
+                : counted;
+
+            await AutoOpenSessionDirectAsync(nextOpeningBalance);
+            await LoadLastSessionInfoAsync();
+
+            OdooSyncService.Instance.NotifyQueueUpdated();
+            await RefreshPendingSyncCountAsync();
+
+            ShowPosToast(IsArabicPos
+                ? "تم إغلاق الجلسة وطباعة التقرير وفتح جلسة جديدة تلقائياً."
+                : "Session closed, report printed, and new session opened.");
+
+            ActivePosView = "Register";
+
+            // 4. Flush Close + Open in FIFO order to Odoo in background
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await OdooSyncService.Instance.ProcessPendingQueueAsync();
+                    await RefreshBoundConfigSessionAsync();
+                    await RefreshPendingSyncCountAsync();
+                }
+                catch { }
+            });
+        }
+        catch (Exception ex)
+        {
+            ShowPosToast($"Close register failed: {ex.Message}");
+        }
     }
 }

@@ -79,6 +79,7 @@ public class PosConfigRecord : INotifyPropertyChanged
     private string _numbersFirstOrProducts = "products"; // "products" or "numbers"
     private string _posLayout = "standard"; // "standard" or "split"
     private string _paymentLayout = "standard"; // "standard" or "centered"
+    private string _posAppLayout = "odoo"; // "odoo" or "unicenta"
     private bool _isHideProductPriceEnabled = false;
 
     public string SelectedPaymentMethodsCsv
@@ -300,6 +301,26 @@ public class PosConfigRecord : INotifyPropertyChanged
 
     public bool IsStandardPaymentLayout => !IsCenteredPaymentLayout;
     public bool IsCenteredPaymentLayout => string.Equals(_paymentLayout, "centered", StringComparison.OrdinalIgnoreCase);
+
+    // POS Interface Layout: "odoo" (default) or "unicenta"
+    public string PosAppLayout
+    {
+        get => _posAppLayout;
+        set
+        {
+            string normalized = string.IsNullOrWhiteSpace(value) ? "odoo" : value.Trim().ToLowerInvariant();
+            if (_posAppLayout != normalized)
+            {
+                _posAppLayout = normalized;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsOdooAppLayout));
+                OnPropertyChanged(nameof(IsUnicentaLayout));
+            }
+        }
+    }
+
+    public bool IsOdooAppLayout => !IsUnicentaLayout;
+    public bool IsUnicentaLayout => string.Equals(_posAppLayout, "unicenta", StringComparison.OrdinalIgnoreCase);
 
     // Hide the price line on POS product cards (Standard and Split layouts)
     public bool IsHideProductPriceEnabled

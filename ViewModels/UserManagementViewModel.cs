@@ -408,8 +408,8 @@ public partial class UserManagementViewModel : ViewModelBase
         SelectedUser.Pin = Pin;
         SelectedUser.IsPosOnly = IsPosOnly;
         SelectedUser.Role = IsPosOnly ? "POS Only" : "Administrator";
-        SelectedUser.AssignedPosConfigId = SelectedPosConfig?.OdooId;
-        SelectedUser.AssignedPosConfigName = SelectedPosConfig?.Name ?? string.Empty;
+        SelectedUser.AssignedPosConfigId = IsPosOnly ? SelectedPosConfig?.OdooId : null;
+        SelectedUser.AssignedPosConfigName = IsPosOnly ? (SelectedPosConfig?.Name ?? string.Empty) : string.Empty;
         SelectedUser.IsVisibleInPos = IsVisibleInPos;
 
         await SqliteDatabaseService.Instance.SaveUserRecordAsync(SelectedUser);

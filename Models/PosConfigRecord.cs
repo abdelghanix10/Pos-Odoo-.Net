@@ -81,6 +81,7 @@ public class PosConfigRecord : INotifyPropertyChanged
     private string _paymentLayout = "standard"; // "standard" or "centered"
     private string _posAppLayout = "odoo"; // "odoo" or "unicenta"
     private bool _isHideProductPriceEnabled = false;
+    private bool _isToastNotificationsEnabled = true;
 
     public string SelectedPaymentMethodsCsv
     {
@@ -335,6 +336,13 @@ public class PosConfigRecord : INotifyPropertyChanged
     {
         get => _isShowCashChangeEnabled;
         set { if (_isShowCashChangeEnabled != value) { _isShowCashChangeEnabled = value; OnPropertyChanged(); } }
+    }
+
+    // Enable or disable popup toast notifications in POS
+    public bool IsToastNotificationsEnabled
+    {
+        get => _isToastNotificationsEnabled;
+        set { if (_isToastNotificationsEnabled != value) { _isToastNotificationsEnabled = value; OnPropertyChanged(); } }
     }
 
     public ObservableCollection<SparklineDataPoint> SparklinePoints { get; } = [];

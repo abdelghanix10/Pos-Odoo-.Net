@@ -554,7 +554,7 @@
                         </Grid>
 
                         <!-- Show Cash & Change on Order Cards -->
-                        <Grid Grid.Row="12" Grid.Column="0" Grid.ColumnSpan="3">
+                        <Grid Grid.Row="12" Grid.Column="0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
@@ -572,6 +572,33 @@
                                                FontWeight="Bold"
                                                Foreground="{StaticResource PrimaryTextBrush}"/>
                                     <TextBlock Text="Show cash and change details on POS order cards"
+                                               FontSize="12"
+                                               Foreground="{StaticResource SecondaryTextBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Toast Notifications Toggle -->
+                        <Grid Grid.Row="12" Grid.Column="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <CheckBox Grid.Column="0"
+                                      Style="{StaticResource OdooPurpleCheckBoxStyle}"
+                                      IsChecked="{Binding IsToastNotificationsEnabled, Mode=TwoWay}"/>
+                            <Border Grid.Column="1"
+                                    BorderBrush="{StaticResource SubtleBorderBrush}"
+                                    BorderThickness="2,0,0,0"
+                                    Padding="12,0,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Toast Notifications"
+                                               FontSize="13.5"
+                                               FontWeight="Bold"
+                                               Foreground="{StaticResource PrimaryTextBrush}"/>
+                                    <TextBlock Text="Enable or disable popup toast notifications in POS"
                                                FontSize="12"
                                                Foreground="{StaticResource SecondaryTextBrush}"
                                                TextWrapping="Wrap"

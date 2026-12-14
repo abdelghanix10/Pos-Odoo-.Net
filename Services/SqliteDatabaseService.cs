@@ -856,6 +856,7 @@ public class SqliteDatabaseService
             "ALTER TABLE PosConfigs ADD COLUMN IsHideProductPriceEnabled INTEGER DEFAULT 0;",
             "ALTER TABLE PosConfigs ADD COLUMN IsShowCashChangeEnabled INTEGER DEFAULT 1;",
             "ALTER TABLE PosConfigs ADD COLUMN PosAppLayout TEXT DEFAULT 'odoo';",
+            "ALTER TABLE PosConfigs ADD COLUMN IsToastNotificationsEnabled INTEGER DEFAULT 1;",
             "ALTER TABLE PosReceiptDesigns ADD COLUMN CompanyId INTEGER;"
         ];
 
@@ -4366,7 +4367,8 @@ public class SqliteDatabaseService
                    COALESCE(c.IsHideProductPriceEnabled, 0),
                    COALESCE(c.IsShowCashChangeEnabled, 1),
                    c.PrintButtonReceiptDesignId,
-                   COALESCE(c.PosAppLayout, 'odoo')
+                   COALESCE(c.PosAppLayout, 'odoo'),
+                   COALESCE(c.IsToastNotificationsEnabled, 1)
             FROM PosConfigs c
             LEFT JOIN Users u ON c.ActiveUserId = u.OdooId
             ORDER BY COALESCE(c.OdooId, c.Id) ASC;
@@ -4416,7 +4418,8 @@ public class SqliteDatabaseService
                 IsHideProductPriceEnabled = !reader.IsDBNull(36) && reader.GetInt32(36) != 0,
                 IsShowCashChangeEnabled = reader.IsDBNull(37) || reader.GetInt32(37) != 0,
                 PrintButtonReceiptDesignId = reader.IsDBNull(38) ? null : reader.GetInt64(38),
-                PosAppLayout = reader.IsDBNull(39) ? "odoo" : reader.GetString(39)
+                PosAppLayout = reader.IsDBNull(39) ? "odoo" : reader.GetString(39),
+                IsToastNotificationsEnabled = reader.IsDBNull(40) || reader.GetInt32(40) != 0
             });
         }
 
@@ -4630,6 +4633,7 @@ public class SqliteDatabaseService
                 PaymentLayout = @paymentLayout,
                 IsHideProductPriceEnabled = @hideProductPrice,
                 IsShowCashChangeEnabled = @showCashChange,
+                IsToastNotificationsEnabled = @toastNotificationsEnabled,
                 PosAppLayout = @posAppLayout,
                 UpdatedAt = CURRENT_TIMESTAMP
             WHERE Id = @id OR OdooId = @odooId;
@@ -4654,6 +4658,7 @@ public class SqliteDatabaseService
         cmd.Parameters.AddWithValue("@paymentLayout", config.PaymentLayout ?? "standard");
         cmd.Parameters.AddWithValue("@hideProductPrice", config.IsHideProductPriceEnabled ? 1 : 0);
         cmd.Parameters.AddWithValue("@showCashChange", config.IsShowCashChangeEnabled ? 1 : 0);
+        cmd.Parameters.AddWithValue("@toastNotificationsEnabled", config.IsToastNotificationsEnabled ? 1 : 0);
         cmd.Parameters.AddWithValue("@posAppLayout", config.PosAppLayout ?? "odoo");
         cmd.Parameters.AddWithValue("@id", config.Id);
         cmd.Parameters.AddWithValue("@odooId", config.OdooId);

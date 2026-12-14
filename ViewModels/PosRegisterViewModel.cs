@@ -1125,6 +1125,18 @@ public partial class PosRegisterViewModel : ViewModelBase
     public string TxtAddBtn => IsArabicPos ? "إضافة" : "Add";
     public string TxtDiscardBtn => IsArabicPos ? "إلغاء" : "Discard";
 
+    // Unicenta Register / Payment Modal Labels
+    public string TxtDeleteOrderBtn => IsArabicPos ? "حذف الطلب" : "Delete Order";
+    public string TxtAddNewOrderBtn => IsArabicPos ? "إضافة طلب جديد" : "Add New Order";
+    public string TxtPayWithoutAccountBtn => IsArabicPos ? "الدفع بدون حساب" : "Pay without account";
+    public string TxtValueColumn => IsArabicPos ? "القيمة" : "Value";
+    public string TxtPaymentTitle => IsArabicPos ? "الدفع" : "Payment";
+    public string TxtGivenLabel => IsArabicPos ? "المستلم" : "Given";
+    public string TxtCancelBtn => IsArabicPos ? "إلغاء" : "Cancel";
+    public string TxtPaymentConfirmedTitle => IsArabicPos ? "تم تأكيد الدفع" : "Payment Confirmed";
+    public string TxtChangeColonLabel => IsArabicPos ? "الباقي:" : "Change:";
+    public string TxtOkBtn => IsArabicPos ? "موافق" : "OK";
+
     // In-POS Orders View
     public string TxtSearchPaidOrdersPlaceholder => IsArabicPos ? "البحث في الطلبات المدفوعة لهذه الجلسة..." : "Search Paid Orders in this Session...";
     public string TxtPrintReceiptBtn => IsArabicPos ? "طباعة الإيصال" : "Print Receipt";
@@ -1268,6 +1280,16 @@ public partial class PosRegisterViewModel : ViewModelBase
         OnPropertyChanged(nameof(TxtDraftOrdersWarningMsg));
         OnPropertyChanged(nameof(TxtReviewOrdersBtn));
         OnPropertyChanged(nameof(TxtCancelOrdersBtn));
+        OnPropertyChanged(nameof(TxtDeleteOrderBtn));
+        OnPropertyChanged(nameof(TxtAddNewOrderBtn));
+        OnPropertyChanged(nameof(TxtPayWithoutAccountBtn));
+        OnPropertyChanged(nameof(TxtValueColumn));
+        OnPropertyChanged(nameof(TxtPaymentTitle));
+        OnPropertyChanged(nameof(TxtGivenLabel));
+        OnPropertyChanged(nameof(TxtCancelBtn));
+        OnPropertyChanged(nameof(TxtPaymentConfirmedTitle));
+        OnPropertyChanged(nameof(TxtChangeColonLabel));
+        OnPropertyChanged(nameof(TxtOkBtn));
         OnPropertyChanged(nameof(LandingBottomButtonText));
     }
 
@@ -1552,9 +1574,12 @@ public partial class PosRegisterViewModel : ViewModelBase
                 config.PaymentLayout = fresh.PaymentLayout;
                 config.IsHideProductPriceEnabled = fresh.IsHideProductPriceEnabled;
                 config.PosAppLayout = fresh.PosAppLayout;
+                config.IsToastNotificationsEnabled = fresh.IsToastNotificationsEnabled;
             }
         }
         catch { }
+
+        IsPosToastVisible = false;
 
         var activeUser = loggedInUser ?? OdooSyncService.Instance.CurrentPosUser;
 
@@ -4387,6 +4412,12 @@ public partial class PosRegisterViewModel : ViewModelBase
 
     public void ShowPosToast(string message)
     {
+        if (CurrentConfig != null && !CurrentConfig.IsToastNotificationsEnabled)
+        {
+            IsPosToastVisible = false;
+            return;
+        }
+
         PosToastMessage = message;
         IsPosToastVisible = true;
         _toastTimer.Stop();
@@ -4395,6 +4426,33 @@ public partial class PosRegisterViewModel : ViewModelBase
     }
 
     // ==================== UNICENTA OPOS COMMANDS ====================
+
+    [RelayCommand]
+    public async Task PayWithoutAccountAsync()
+    {
+        if (CurrentOrder == null || !CurrentOrder.HasItems) return;
+
+        var cashMethod = AvailablePaymentMethods.FirstOrDefault(m => m.IsTypeCash)
+            ?? AvailablePaymentMethods.FirstOrDefault();
+
+        AmountDue = CurrentOrder.TotalAmount;
+        AmountTendered = AmountDue;
+        ChangeDue = 0.00m;
+        SelectedPaymentMethod = cashMethod?.Name ?? "Cash";
+        SelectedPaymentMethodOdooId = cashMethod?.OdooId;
+
+        await ValidatePaymentAsync();
+
+        // Keep Unicenta active: skip the full-screen Change screen and advance immediately to a fresh order
+        IsPaymentConfirmationOpen = false;
+        IsUnicentaPaymentModalOpen = false;
+        IsUnicentaChangeModalOpen = false;
+        ContinueAfterPayment();
+
+        ShowPosToast(IsArabicPos
+            ? $"تم الدفع نقداً ({CurrencyFormatter.Format(ConfirmedPaidAmount)})"
+            : $"Paid {CurrencyFormatter.Format(ConfirmedPaidAmount)} ({SelectedPaymentMethodDisplay})");
+    }
 
     [RelayCommand]
     public void ToggleUnicentaSidebar()
@@ -4518,7 +4576,7 @@ public partial class PosRegisterViewModel : ViewModelBase
         var defaultMethod = AvailablePaymentMethods.FirstOrDefault();
         SelectedPaymentMethod = defaultMethod?.Name ?? "Cash";
         SelectedPaymentMethodOdooId = defaultMethod?.OdooId;
-        UnicentaPrintOnPayment = CurrentConfig?.IsAutomaticReceiptPrintingEnabled ?? true;
+        UnicentaPrintOnPayment = CurrentConfig?.IsAutomaticReceiptPrintingEnabled ?? false;
 
         NotifyPaymentCalculationsChanged();
         IsUnicentaPaymentModalOpen = true;

@@ -2651,7 +2651,7 @@
                         </Style>
                     </ColumnDefinition.Style>
                 </ColumnDefinition>
-                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="40"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
@@ -2847,8 +2847,8 @@
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Viewbox Width="15" Height="15" Margin="0,0,8,0">
                                     <Canvas Width="24" Height="24">
-                                        <Path Data="M 10,4 H 5 C 3.9,4 3,4.9 3,6 V 18 C 3,19.1 3.9,20 5,20 H 10" Stroke="{StaticResource DangerRedBrush}" StrokeThickness="2" StrokeStartLineCap="Round"/>
-                                        <Path Data="M 9,12 H 20 M 16,8 L 20,12 L 16,16" Stroke="{StaticResource DangerRedBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeLineJoin="Round"/>
+                                        <Path Data="M 10,4 H 5 C 3.9,4 3,4.9 3,6 V 18 C 3,19.1 3.9,20 5,20 H 10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round"/>
+                                        <Path Data="M 9,12 H 20 M 16,8 L 20,12 L 16,16" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeLineJoin="Round"/>
                                     </Canvas>
                                 </Viewbox>
                                 <TextBlock Text="{Binding TxtLogoutBtn}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -2859,12 +2859,12 @@
             </Border>
 
             <!-- =============================================================== -->
-            <!-- CENTERED SIDEBAR TOGGLE PILL (Small height, wider, centered)    -->
+            <!-- SIDEBAR TOGGLE — centered pill handle                           -->
             <!-- =============================================================== -->
             <Grid Grid.Column="1" Background="Transparent">
                 <Button Command="{Binding ToggleUnicentaSidebarCommand}"
-                        Width="24"
-                        Height="56"
+                        Width="30"
+                        Height="88"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         Cursor="Hand"
@@ -2875,20 +2875,22 @@
                                     Background="#FFFFFF"
                                     BorderBrush="{StaticResource BorderMidBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="8"
+                                    CornerRadius="15"
                                     Effect="{StaticResource PosSubtleShadow}">
-                                <Viewbox Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Canvas Width="24" Height="24">
-                                        <Path x:Name="Chevron"
-                                              Data="M 15,5 L 8,12 L 15,19"
-                                              Stroke="{StaticResource OdooPurpleBrush}"
-                                              StrokeThickness="2.6"
-                                              StrokeStartLineCap="Round"
-                                              StrokeEndLineCap="Round"
-                                              StrokeLineJoin="Round"
-                                              RenderTransformOrigin="0.5,0.5"/>
-                                    </Canvas>
-                                </Viewbox>
+                                <Grid>
+                                    <Path x:Name="Chevron"
+                                          Data="M 9,5 L 16,12 L 9,19"
+                                          Stroke="{StaticResource OdooPurpleBrush}"
+                                          StrokeThickness="2.4"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"
+                                          Width="16" Height="16"
+                                          Stretch="Uniform"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          RenderTransformOrigin="0.5,0.5"/>
+                                </Grid>
                             </Border>
                             <ControlTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsUnicentaSidebarCollapsed}" Value="True">
@@ -2914,67 +2916,68 @@
             <Grid Grid.Column="2">
 
                 <!-- =============================================================== -->
+                <!-- =============================================================== -->
                 <!-- UNICENTA VIEW 1: POS REGISTER                                   -->
                 <!-- =============================================================== -->
                 <Grid Visibility="{Binding IsUnicentaRegisterViewActive, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}" Margin="4,10,10,10">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="4.2*"/>
+                        <RowDefinition Height="5.3*"/>
                         <RowDefinition Height="8"/>
-                        <RowDefinition Height="5.8*"/>
+                        <RowDefinition Height="4.7*"/>
                     </Grid.RowDefinitions>
 
-                    <!-- TOP 3 BUTTONS: Print Last Receipt | Delete Order | Add New Order + Order Tabs -->
+                    <!-- TOP ORDERS BUTTONS (Larger touch-friendly size) -->
                     <Border Grid.Row="0"
                             Background="#FFFFFF"
                             BorderBrush="{StaticResource BorderLightBrush}"
                             BorderThickness="1"
                             CornerRadius="10"
-                            Padding="12,7"
+                            Padding="14,8"
                             Margin="0,0,0,8">
                         <Grid>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <!-- Print Last Receipt -->
                                 <Button Command="{Binding PrintLastReceiptCommand}"
                                         Style="{StaticResource PosSecondaryButton}"
-                                        Height="34" Padding="14,0" Margin="0,0,8,0">
+                                        Height="44" Padding="18,0" Margin="0,0,10,0">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Viewbox Width="14" Height="14" Margin="0,0,7,0">
+                                        <Viewbox Width="16" Height="16" Margin="0,0,8,0">
                                             <Canvas Width="24" Height="24">
                                                 <Path Data="M 19,8 H 5 C 3.34,8 2,9.34 2,11 V 17 H 6 V 21 H 18 V 17 H 22 V 11 C 22,9.34 20.66,8 19,8 Z M 16,19 H 8 V 15 H 16 V 19 Z M 18,3 H 6 V 7 H 18 V 3 Z"
                                                       Fill="{StaticResource OdooTealBrush}"/>
                                             </Canvas>
                                         </Viewbox>
-                                        <TextBlock Text="{Binding TxtPrintLastReceipt}" FontSize="12.5" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding TxtPrintLastReceipt}" FontSize="14" FontWeight="SemiBold"/>
                                     </StackPanel>
                                 </Button>
 
                                 <!-- Delete Order -->
                                 <Button Command="{Binding DeleteCurrentOrderCommand}"
                                         Style="{StaticResource PosDangerSoftButton}"
-                                        Height="34" Padding="14,0" Margin="0,0,8,0">
+                                        Height="44" Padding="18,0" Margin="0,0,10,0">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Viewbox Width="14" Height="14" Margin="0,0,7,0">
+                                        <Viewbox Width="16" Height="16" Margin="0,0,8,0">
                                             <Canvas Width="24" Height="24">
                                                 <Path Data="M 4,7 H 20 M 9,7 V 4 H 15 V 7 M 6,7 L 7,20 H 17 L 18,7"
-                                                      Stroke="{StaticResource DangerRedBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
                                             </Canvas>
                                         </Viewbox>
-                                        <TextBlock Text="Delete Order" FontSize="12.5" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding TxtDeleteOrderBtn}" FontSize="14" FontWeight="SemiBold"/>
                                     </StackPanel>
                                 </Button>
 
                                 <!-- Add New Order -->
                                 <Button Command="{Binding CreateNewDraftOrderCommand}"
                                         Style="{StaticResource PosPrimaryButton}"
-                                        Height="34" Padding="14,0" Margin="0,0,10,0">
+                                        Height="44" Padding="18,0" Margin="0,0,12,0">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Viewbox Width="13" Height="13" Margin="0,0,7,0">
+                                        <Viewbox Width="15" Height="15" Margin="0,0,8,0">
                                             <Canvas Width="20" Height="20">
                                                 <Path Data="M 4,10 H 16 M 10,4 V 16" Stroke="#FFFFFF" StrokeThickness="2.4" StrokeStartLineCap="Round"/>
                                             </Canvas>
                                         </Viewbox>
-                                        <TextBlock Text="Add New Order" FontSize="12.5" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding TxtAddNewOrderBtn}" FontSize="14" FontWeight="SemiBold"/>
                                     </StackPanel>
                                 </Button>
 
@@ -2986,16 +2989,17 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type local:PosDraftOrder}">
                                             <Button Command="{Binding DataContext.SelectDraftOrderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                    CommandParameter="{Binding}" Height="32" MinWidth="44" Padding="10,0" Margin="0,0,4,0" Cursor="Hand">
+                                                    CommandParameter="{Binding}" Height="42" MinWidth="58" Padding="14,0" Margin="0,0,6,0" Cursor="Hand">
                                                 <Button.Template>
                                                     <ControlTemplate TargetType="Button">
-                                                        <Border x:Name="Tb" Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="7" Padding="{TemplateBinding Padding}">
-                                                            <TextBlock x:Name="Tx" Text="{Binding OrderNumber}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                                        <Border x:Name="Tb" Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                                            <TextBlock x:Name="Tx" Text="{Binding OrderNumber}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                                                         </Border>
                                                         <ControlTemplate.Triggers>
                                                             <DataTrigger Binding="{Binding IsActive}" Value="True">
                                                                 <Setter TargetName="Tb" Property="Background" Value="{StaticResource OdooPurpleSoftBrush}"/>
                                                                 <Setter TargetName="Tb" Property="BorderBrush" Value="{StaticResource OdooPurpleBrush}"/>
+                                                                <Setter TargetName="Tb" Property="BorderThickness" Value="1.5"/>
                                                                 <Setter TargetName="Tx" Property="Foreground" Value="{StaticResource OdooPurpleBrush}"/>
                                                                 <Setter TargetName="Tx" Property="FontWeight" Value="Bold"/>
                                                             </DataTrigger>
@@ -3010,31 +3014,36 @@
                         </Grid>
                     </Border>
 
-                    <!-- MIDDLE ROW: [Delete Item Button] | [Order Table + Totals] | [Qty Display + Clean Keypad] -->
+                    <!-- MIDDLE ROW: [Delete Item Button] | [Larger Order Table + Total] | [Qty + Reverted Numpad + Pay without account] -->
                     <Grid Grid.Row="1">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="42"/>
+                            <ColumnDefinition Width="52"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="264"/>
+                            <ColumnDefinition Width="330"/>
                         </Grid.ColumnDefinitions>
 
                         <!-- Left: Delete Selected Item Button -->
-                        <StackPanel Grid.Column="0" VerticalAlignment="Top" Margin="0,2,6,0">
+                        <StackPanel Grid.Column="0" VerticalAlignment="Top" Margin="0,2,8,0">
                             <Button Command="{Binding DeleteSelectedLineCommand}"
-                                    Style="{StaticResource PosSecondaryButton}"
-                                    Width="36" Height="36" Padding="0"
+                                    Style="{StaticResource PosDangerSoftButton}"
+                                    Width="44" Height="44" Padding="0"
                                     ToolTip="Delete Selected Item">
-                                <Viewbox Width="16" Height="16">
-                                    <Canvas Width="24" Height="24">
-                                        <Ellipse Canvas.Left="2" Canvas.Top="2" Width="20" Height="20" Fill="{StaticResource DangerRedSoftBrush}" Stroke="{StaticResource DangerRedBrush}" StrokeThickness="1.8"/>
-                                        <Path Data="M 7,12 H 17" Stroke="{StaticResource DangerRedBrush}" StrokeThickness="2.4" StrokeStartLineCap="Round"/>
-                                    </Canvas>
-                                </Viewbox>
+                                <Path Data="M 4,7 H 20 M 9,7 V 4 H 15 V 7 M 6,7 L 7,20 H 17 L 18,7 M 10,11 V 16 M 14,11 V 16"
+                                      Width="20" Height="20"
+                                      Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="2"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Fill="Transparent"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"/>
                             </Button>
                         </StackPanel>
 
-                        <!-- Center: Items Orders Table + Subtotal/Tax/Total -->
+                        <!-- Center: Larger Items Orders Table (No Taxes column) + Total Only -->
                         <Grid Grid.Column="1">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="*"/>
@@ -3044,27 +3053,27 @@
                             <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
                                 <Grid>
                                     <Grid.RowDefinitions>
-                                        <RowDefinition Height="32"/>
+                                        <RowDefinition Height="36"/>
                                         <RowDefinition Height="*"/>
                                     </Grid.RowDefinitions>
 
-                                    <Border Grid.Row="0" Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1" Padding="12,0">
+                                    <!-- Table Header (Item | Price | Units | Value) -->
+                                    <Border Grid.Row="0" Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,0,0,1" Padding="14,0">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="2.5*"/>
-                                                <ColumnDefinition Width="1*"/>
-                                                <ColumnDefinition Width="0.8*"/>
-                                                <ColumnDefinition Width="0.8*"/>
+                                                <ColumnDefinition Width="2.8*"/>
                                                 <ColumnDefinition Width="1.1*"/>
+                                                <ColumnDefinition Width="0.9*"/>
+                                                <ColumnDefinition Width="1.2*"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding TxtItemColumn}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="1" Text="{Binding TxtPriceColumn}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="2" Text="{Binding TxtUnitsColumn}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                                            <TextBlock Grid.Column="3" Text="Taxes" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                                            <TextBlock Grid.Column="4" Text="Value" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="0" Text="{Binding TxtItemColumn}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding TxtPriceColumn}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding TxtUnitsColumn}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding TxtValueColumn}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
                                         </Grid>
                                     </Border>
 
+                                    <!-- Taller Item Rows -->
                                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                                         <ItemsControl ItemsSource="{Binding CurrentOrder.CartItems}">
                                             <ItemsControl.ItemTemplate>
@@ -3073,22 +3082,20 @@
                                                             CommandParameter="{Binding}" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" Cursor="Hand">
                                                         <Button.Template>
                                                             <ControlTemplate TargetType="Button">
-                                                                <Border x:Name="RowBdr" Padding="12,7" Background="#FFFFFF" BorderBrush="#F1F5F9" BorderThickness="0,0,0,1">
+                                                                <Border x:Name="RowBdr" Padding="14,11" MinHeight="46" Background="#FFFFFF" BorderBrush="#F1F5F9" BorderThickness="0,0,0,1">
                                                                     <Grid>
-                                                                        <Border x:Name="SelBar" Width="3" Background="{StaticResource OdooPurpleBrush}" CornerRadius="2" HorizontalAlignment="Left" Margin="-12,-7,0,-7" Visibility="Collapsed"/>
+                                                                        <Border x:Name="SelBar" Width="3" Background="{StaticResource OdooPurpleBrush}" CornerRadius="2" HorizontalAlignment="Left" Margin="-14,-11,0,-11" Visibility="Collapsed"/>
                                                                         <Grid>
                                                                             <Grid.ColumnDefinitions>
-                                                                                <ColumnDefinition Width="2.5*"/>
-                                                                                <ColumnDefinition Width="1*"/>
-                                                                                <ColumnDefinition Width="0.8*"/>
-                                                                                <ColumnDefinition Width="0.8*"/>
+                                                                                <ColumnDefinition Width="2.8*"/>
                                                                                 <ColumnDefinition Width="1.1*"/>
+                                                                                <ColumnDefinition Width="0.9*"/>
+                                                                                <ColumnDefinition Width="1.2*"/>
                                                                             </Grid.ColumnDefinitions>
-                                                                            <TextBlock Grid.Column="0" Text="{Binding ProductName}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                                                            <TextBlock Grid.Column="1" Text="{Binding UnitPriceDisplay}" FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                                                            <TextBlock Grid.Column="2" Text="{Binding QuantityDisplay, StringFormat='x{0}'}" FontSize="12.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                                            <TextBlock Grid.Column="3" Text="{Binding TaxRate, StringFormat='{}{0:0.#}%'}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                                            <TextBlock Grid.Column="4" Text="{Binding LineTotalDisplay}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                                            <TextBlock Grid.Column="0" Text="{Binding ProductName}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                                            <TextBlock Grid.Column="1" Text="{Binding UnitPriceDisplay}" FontSize="14" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                                            <TextBlock Grid.Column="2" Text="{Binding QuantityDisplay, StringFormat='x{0}'}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                            <TextBlock Grid.Column="3" Text="{Binding LineTotalDisplay}" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                                                         </Grid>
                                                                     </Grid>
                                                                 </Border>
@@ -3111,47 +3118,35 @@
                                 </Grid>
                             </Border>
 
-                            <!-- Bottom Row of Table: Cashier Chip + Subtotal / Tax / Total -->
+                            <!-- Bottom Row of Table: Cashier Chip + Total Only (Subtotal & Tax removed) -->
                             <Grid Grid.Row="1" Margin="0,8,0,0">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Border Width="24" Height="24" CornerRadius="6" Background="{StaticResource OdooPurpleSoftBrush}" BorderBrush="{StaticResource OdooPurpleBorderBrush}" BorderThickness="1" Margin="0,0,8,0" ClipToBounds="True">
                                         <Grid>
-                                            <Image Source="{Binding CashierAvatarBitmap}" Stretch="UniformToFill" Visibility="{Binding HasCashierAvatar, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                            <Image Source="{Binding CashierAvatarBitmap}" Stretch="UniformToFill" Visibility="{Binding HasCashierAvatar, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}"/>
                                             <TextBlock Text="{Binding CashierInitials}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding HasCashierAvatar, Converter={x:Static local:InverseBooleanToVisibilityConverter.Instance}}"/>
                                         </Grid>
                                     </Border>
                                     <TextBlock Text="{Binding CashierName}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                                 </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <Border Background="#FFFFFF" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="8" Padding="12,5" Margin="0,0,8,0">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="Subtotal  " FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding CurrentOrder.SubTotalDisplay}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Background="#FFFFFF" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="8" Padding="12,5" Margin="0,0,8,0">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="Tax  " FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding CurrentOrder.TaxesDisplay}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Background="{StaticResource OdooPurpleSoftBrush}" BorderBrush="{StaticResource OdooPurpleBrush}" BorderThickness="1.5" CornerRadius="8" Padding="14,5">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding TxtTotalLabel}" FontSize="12.5" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                            <TextBlock Text="{Binding CurrentOrder.TotalDisplay}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Border>
-                                </StackPanel>
+                                <Border HorizontalAlignment="Right" Background="{StaticResource OdooPurpleSoftBrush}" BorderBrush="{StaticResource OdooPurpleBrush}" BorderThickness="1.5" CornerRadius="8" Padding="16,6">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding TxtTotalLabel}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <TextBlock Text="{Binding CurrentOrder.TotalDisplay}" FontSize="16.5" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
                             </Grid>
                         </Grid>
 
-                        <!-- Right: Clean Numbers-First Qty Readout (NO Next Qty button) + Keypad (NO <*| button) -->
+                        <!-- Right: Qty Readout + Reverted Numpad Design + "Pay without account" Button -->
                         <Grid Grid.Column="3">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="36"/>
                                 <RowDefinition Height="6"/>
                                 <RowDefinition Height="*"/>
+                                <RowDefinition Height="6"/>
+                                <RowDefinition Height="42"/>
                             </Grid.RowDefinitions>
 
                             <!-- Clean Qty Readout Box -->
@@ -3167,74 +3162,66 @@
                                 </Grid>
                             </Border>
 
-                            <!-- Keypad (4 columns x 5 rows — CE spans 3 cols, NO Backspace button) -->
-                            <Border Grid.Row="2"
-                                    BorderBrush="{StaticResource BorderLightBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="10"
-                                    ClipToBounds="True">
-                                <Grid Background="{StaticResource BorderLightBrush}">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="*"/>
-                                        <RowDefinition Height="1"/>
-                                        <RowDefinition Height="*"/>
-                                        <RowDefinition Height="1"/>
-                                        <RowDefinition Height="*"/>
-                                        <RowDefinition Height="1"/>
-                                        <RowDefinition Height="*"/>
-                                        <RowDefinition Height="1"/>
-                                        <RowDefinition Height="*"/>
-                                    </Grid.RowDefinitions>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="1"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="1"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="1"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
+                            <!-- Reverted Numpad Design (White Rounded Outlined Keys with 4px Spacing) -->
+                            <Grid Grid.Row="2">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="4"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="4"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="4"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="4"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="4"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="4"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="4"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
 
-                                    <!-- Row 0: CE (spans cols 0..4) | − (col 6) -->
-                                    <Button Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="5" Content="CE" FontSize="15" FontWeight="Bold"
-                                            Style="{StaticResource NumpadAmberButtonStyle}" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="CE"/>
-                                    <Button Grid.Row="0" Grid.Column="6" Content="−" FontSize="22" FontWeight="Bold"
-                                            Style="{StaticResource NumpadCoralButtonStyle}" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="-"/>
+                                <!-- Row 0: CE (spans cols 0..4) | − (col 6) -->
+                                <Button Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="5" Content="CE" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"
+                                        Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="CE"/>
+                                <Button Grid.Row="0" Grid.Column="6" Content="−" FontSize="20" FontWeight="Bold" Foreground="#EC4899"
+                                        Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="-"/>
 
-                                    <!-- Row 1 & 2: 1 2 3 / 4 5 6 + tall + -->
-                                    <Button Grid.Row="2" Grid.Column="0" Content="1" Style="{StaticResource NumpadButtonStyle}" FontSize="18" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="1"/>
-                                    <Button Grid.Row="2" Grid.Column="2" Content="2" Style="{StaticResource NumpadButtonStyle}" FontSize="18" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="2"/>
-                                    <Button Grid.Row="2" Grid.Column="4" Content="3" Style="{StaticResource NumpadButtonStyle}" FontSize="18" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="3"/>
-                                    <Button Grid.Row="2" Grid.Column="6" Grid.RowSpan="3" Content="+" Style="{StaticResource NumpadGreenButtonStyle}" FontSize="24" FontWeight="Bold" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="+"/>
+                                <!-- Row 1 & 2: 1 2 3 / 4 5 6 + tall + -->
+                                <Button Grid.Row="2" Grid.Column="0" Content="1" FontSize="18" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="1"/>
+                                <Button Grid.Row="2" Grid.Column="2" Content="2" FontSize="18" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="2"/>
+                                <Button Grid.Row="2" Grid.Column="4" Content="3" FontSize="18" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="3"/>
+                                <Button Grid.Row="2" Grid.Column="6" Grid.RowSpan="3" Content="+" FontSize="22" FontWeight="Bold" Foreground="#0EA5E9"
+                                        Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="+"/>
 
-                                    <Button Grid.Row="4" Grid.Column="0" Content="4" Style="{StaticResource NumpadButtonStyle}" FontSize="18" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="4"/>
-                                    <Button Grid.Row="4" Grid.Column="2" Content="5" Style="{StaticResource NumpadButtonStyle}" FontSize="18" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="5"/>
-                                    <Button Grid.Row="4" Grid.Column="4" Content="6" Style="{StaticResource NumpadButtonStyle}" FontSize="18" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="6"/>
+                                <Button Grid.Row="4" Grid.Column="0" Content="4" FontSize="18" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="4"/>
+                                <Button Grid.Row="4" Grid.Column="2" Content="5" FontSize="18" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="5"/>
+                                <Button Grid.Row="4" Grid.Column="4" Content="6" FontSize="18" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="6"/>
 
-                                    <!-- Row 3 & 4: 7 8 9 / 0 (2 cols) . + tall = -->
-                                    <Button Grid.Row="6" Grid.Column="0" Content="7" Style="{StaticResource NumpadButtonStyle}" FontSize="18" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="7"/>
-                                    <Button Grid.Row="6" Grid.Column="2" Content="8" Style="{StaticResource NumpadButtonStyle}" FontSize="18" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="8"/>
-                                    <Button Grid.Row="6" Grid.Column="4" Content="9" Style="{StaticResource NumpadButtonStyle}" FontSize="18" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="9"/>
-                                    <Button Grid.Row="6" Grid.Column="6" Grid.RowSpan="3" Content="=" FontSize="26" FontWeight="Bold" Foreground="#FFFFFF"
-                                            Cursor="Hand" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="=">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border x:Name="EqBd" Background="{StaticResource OdooPurpleBrush}">
-                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="EqBd" Property="Background" Value="{StaticResource OdooPurpleHoverBrush}"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                    </Button>
+                                <!-- Row 3 & 4: 7 8 9 / 0 (2 cols) . + tall = -->
+                                <Button Grid.Row="6" Grid.Column="0" Content="7" FontSize="18" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="7"/>
+                                <Button Grid.Row="6" Grid.Column="2" Content="8" FontSize="18" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="8"/>
+                                <Button Grid.Row="6" Grid.Column="4" Content="9" FontSize="18" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="9"/>
+                                <Button Grid.Row="6" Grid.Column="6" Grid.RowSpan="3" Content="=" FontSize="24" FontWeight="Bold" Foreground="#FFFFFF"
+                                        Style="{StaticResource PosPrimaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="="/>
 
-                                    <Button Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3" Content="0" Style="{StaticResource NumpadButtonStyle}" FontSize="18" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="0"/>
-                                    <Button Grid.Row="8" Grid.Column="4" Content="." Style="{StaticResource NumpadPeachButtonStyle}" FontSize="20" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="."/>
-                                </Grid>
-                            </Border>
+                                <Button Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3" Content="0" FontSize="18" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="0"/>
+                                <Button Grid.Row="8" Grid.Column="4" Content="." FontSize="20" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaNumpadKeyCommand}" CommandParameter="."/>
+                            </Grid>
+
+                            <!-- Pay without account Button -->
+                            <Button Grid.Row="4"
+                                    Content="{Binding TxtPayWithoutAccountBtn}"
+                                    Command="{Binding PayWithoutAccountCommand}"
+                                    IsEnabled="{Binding HasCurrentOrderItems}"
+                                    Style="{StaticResource PosTealButton}"
+                                    Height="44"
+                                    FontSize="14"
+                                    FontWeight="Bold"/>
                         </Grid>
                     </Grid>
 
@@ -3348,6 +3335,7 @@
                         </Border>
                     </Grid>
                 </Grid>
+
 
                 <!-- =============================================================== -->
                 <!-- UNICENTA VIEW 2: ORDERS                                         -->
@@ -4032,54 +4020,60 @@
         <Grid Background="{StaticResource ModalBackdropBrush}"
               Panel.ZIndex="1350"
               Visibility="{Binding IsUnicentaPaymentModalOpen, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}">
-            <ContentControl Width="670" Style="{StaticResource PosModalContainerStyle}" Padding="16,14">
+            <ContentControl Width="860" Style="{StaticResource PosModalContainerStyle}" Padding="24,20">
                 <StackPanel>
-                    <!-- Top Row: Title + Total / Remaining + Close -->
+                    <!-- Top Row: Title + Close -->
                     <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock Grid.Column="0" Text="Payment" FontSize="16" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,14,0"/>
-
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Total" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <Border Background="#F8FAFC" BorderBrush="{StaticResource BorderMidBrush}" BorderThickness="1" CornerRadius="4" Padding="10,4" Margin="0,0,14,0">
-                                <TextBlock Text="{Binding OrderTotalDisplay}" FontSize="15" FontWeight="Bold"/>
-                            </Border>
-                            <TextBlock Text="Remaining" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <Border Background="#F8FAFC" BorderBrush="{StaticResource BorderMidBrush}" BorderThickness="1" CornerRadius="4" Padding="10,4">
-                                <TextBlock Text="{Binding RemainingDisplay}" FontSize="15" FontWeight="Bold"/>
-                            </Border>
-                        </StackPanel>
-
-                        <Button Grid.Column="2" Command="{Binding CancelUnicentaPaymentModalCommand}" Style="{StaticResource ModalCloseButtonStyle}"/>
+                        <TextBlock Text="{Binding TxtPaymentTitle}" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <Button Command="{Binding CancelUnicentaPaymentModalCommand}" Style="{StaticResource ModalCloseButtonStyle}" Width="36" Height="36" HorizontalAlignment="Right"/>
                     </Grid>
 
-                    <!-- Body: Payment Methods | Given/Change + Quick Tender | Numpad -->
-                    <Grid Margin="0,0,0,12">
+                    <!-- Summary Cards: Total & Remaining -->
+                    <Grid Margin="0,0,0,16">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="130"/>
-                            <ColumnDefinition Width="12"/>
-                            <ColumnDefinition Width="260"/>
-                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <ScrollViewer Grid.Column="0" MaxHeight="270" VerticalScrollBarVisibility="Auto">
+                        <Border Grid.Column="0" Background="{StaticResource OdooPurpleSoftBrush}" BorderBrush="{StaticResource OdooPurpleBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16,10">
+                            <Grid>
+                                <TextBlock Text="{Binding TxtTotalLabel}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding OrderTotalDisplay}" FontSize="21" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="#F8FAFC" BorderBrush="{StaticResource BorderMidBrush}" BorderThickness="1" CornerRadius="10" Padding="16,10">
+                            <Grid>
+                                <TextBlock Text="{Binding TxtRemainingLabel}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding RemainingDisplay}" FontSize="21" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- Body: Payment Methods | Given/Change + Sorted Quick Tender | Numpad -->
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="160"/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="336"/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Payment Methods -->
+                        <ScrollViewer Grid.Column="0" MaxHeight="340" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding AvailablePaymentMethods}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type local:PosPaymentMethodRecord}">
                                         <Button Command="{Binding DataContext.SelectPaymentMethodOptionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}" Height="40" Margin="0,0,0,5" Cursor="Hand">
+                                                CommandParameter="{Binding}" Height="48" Margin="0,0,0,6" Cursor="Hand">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="Bd" Background="#FFFFFF" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="6" Padding="8,0">
+                                                    <Border x:Name="Bd" Background="#FFFFFF" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="8" Padding="10,0">
                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <Image Source="{Binding IconSource}" Width="20" Height="18" Stretch="Uniform" Margin="0,0,8,0"/>
-                                                            <TextBlock Text="{Binding DisplayName}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                            <Image Source="{Binding IconSource}" Width="24" Height="20" Stretch="Uniform" Margin="0,0,10,0"/>
+                                                            <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                                         </StackPanel>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
@@ -4097,120 +4091,98 @@
                             </ItemsControl>
                         </ScrollViewer>
 
+                        <!-- Given / Change + Sorted Quick Tender Grid -->
                         <StackPanel Grid.Column="2">
-                            <Grid Margin="0,0,0,6">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="65"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Given" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                <Border Grid.Column="1" Background="#FFFFFF" BorderBrush="{StaticResource BorderMidBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5">
-                                    <TextBlock Text="{Binding UnicentaGivenDisplay}" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="85"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding TxtGivenLabel}" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" Background="#FFFFFF" BorderBrush="{StaticResource BorderMidBrush}" BorderThickness="1" CornerRadius="6" Padding="12,7">
+                                    <TextBlock Text="{Binding UnicentaGivenDisplay}" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Right"/>
                                 </Border>
                             </Grid>
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="65"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Change" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                <Border Grid.Column="1" Background="#FFFFFF" BorderBrush="{StaticResource BorderMidBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5">
-                                    <TextBlock Text="{Binding UnicentaPaymentChangeDisplay}" FontSize="14" FontWeight="Bold" HorizontalAlignment="Right"/>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="85"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding TxtChangeLabel}" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" Background="#FFFFFF" BorderBrush="{StaticResource BorderMidBrush}" BorderThickness="1" CornerRadius="6" Padding="12,7">
+                                    <TextBlock Text="{Binding UnicentaPaymentChangeDisplay}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Right"/>
                                 </Border>
                             </Grid>
 
-                            <UniformGrid Rows="3" Columns="4" Height="162" Margin="-2">
-                                <Button Content="50" Margin="2" FontSize="15" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="50"/>
-                                <Button Content="20" Margin="2" FontSize="15" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="20"/>
-                                <Button Content="10" Margin="2" FontSize="15" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="10"/>
-                                <Button Content="5" Margin="2" FontSize="15" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="5"/>
+                            <!-- Sorted Quick Tender Denominations (Descending: 200 -> .20) -->
+                            <UniformGrid Rows="3" Columns="4" Height="222" Margin="-3">
+                                <Button Content="200" Margin="3" FontSize="18" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="200"/>
+                                <Button Content="100" Margin="3" FontSize="18" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="100"/>
+                                <Button Content="50" Margin="3" FontSize="18" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="50"/>
+                                <Button Content="20" Margin="3" FontSize="18" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="20"/>
 
-                                <Button Content="2" Margin="2" FontSize="15" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="2"/>
-                                <Button Content="1" Margin="2" FontSize="15" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="1"/>
-                                <Button Content=".50" Margin="2" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="0.50"/>
-                                <Button Content=".20" Margin="2" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="0.20"/>
+                                <Button Content="10" Margin="3" FontSize="18" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="10"/>
+                                <Button Content="5" Margin="3" FontSize="18" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="5"/>
+                                <Button Content="4" Margin="3" FontSize="18" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="4"/>
+                                <Button Content="3" Margin="3" FontSize="18" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="3"/>
 
-                                <Button Content=".10" Margin="2" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="0.10"/>
-                                <Button Content=".05" Margin="2" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="0.05"/>
-                                <Button Content=".02" Margin="2" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="0.02"/>
-                                <Button Content=".01" Margin="2" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="0.01"/>
+                                <Button Content="2" Margin="3" FontSize="18" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="2"/>
+                                <Button Content="1" Margin="3" FontSize="18" FontWeight="Bold" Foreground="#0EA5E9" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="1"/>
+                                <Button Content=".50" Margin="3" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="0.50"/>
+                                <Button Content=".20" Margin="3" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding UnicentaQuickTenderCommand}" CommandParameter="0.20"/>
                             </UniformGrid>
                         </StackPanel>
 
+                        <!-- Numpad + Input Box -->
                         <StackPanel Grid.Column="4">
-                            <Grid Height="198">
+                            <Grid Height="264">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="*"/>
-                                    <RowDefinition Height="4"/>
+                                    <RowDefinition Height="5"/>
                                     <RowDefinition Height="*"/>
-                                    <RowDefinition Height="4"/>
+                                    <RowDefinition Height="5"/>
                                     <RowDefinition Height="*"/>
-                                    <RowDefinition Height="4"/>
+                                    <RowDefinition Height="5"/>
                                     <RowDefinition Height="*"/>
-                                    <RowDefinition Height="4"/>
+                                    <RowDefinition Height="5"/>
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="4"/>
+                                    <ColumnDefinition Width="5"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="4"/>
+                                    <ColumnDefinition Width="5"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
 
-                                <Button Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Content="CE" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"
+                                <Button Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Content="CE" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"
                                         Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding ClearPaymentLineCommand}"/>
-                                <Button Grid.Row="0" Grid.Column="4" Content="⌫" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"
+                                <Button Grid.Row="0" Grid.Column="4" Content="⌫" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"
                                         Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="⌫"/>
 
-                                <Button Grid.Row="2" Grid.Column="0" Content="1" FontSize="17" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="1"/>
-                                <Button Grid.Row="2" Grid.Column="2" Content="2" FontSize="17" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="2"/>
-                                <Button Grid.Row="2" Grid.Column="4" Content="3" FontSize="17" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="3"/>
+                                <Button Grid.Row="2" Grid.Column="0" Content="1" FontSize="20" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="1"/>
+                                <Button Grid.Row="2" Grid.Column="2" Content="2" FontSize="20" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="2"/>
+                                <Button Grid.Row="2" Grid.Column="4" Content="3" FontSize="20" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="3"/>
 
-                                <Button Grid.Row="4" Grid.Column="0" Content="4" FontSize="17" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="4"/>
-                                <Button Grid.Row="4" Grid.Column="2" Content="5" FontSize="17" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="5"/>
-                                <Button Grid.Row="4" Grid.Column="4" Content="6" FontSize="17" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="6"/>
+                                <Button Grid.Row="4" Grid.Column="0" Content="4" FontSize="20" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="4"/>
+                                <Button Grid.Row="4" Grid.Column="2" Content="5" FontSize="20" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="5"/>
+                                <Button Grid.Row="4" Grid.Column="4" Content="6" FontSize="20" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="6"/>
 
-                                <Button Grid.Row="6" Grid.Column="0" Content="7" FontSize="17" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="7"/>
-                                <Button Grid.Row="6" Grid.Column="2" Content="8" FontSize="17" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="8"/>
-                                <Button Grid.Row="6" Grid.Column="4" Content="9" FontSize="17" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="9"/>
+                                <Button Grid.Row="6" Grid.Column="0" Content="7" FontSize="20" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="7"/>
+                                <Button Grid.Row="6" Grid.Column="2" Content="8" FontSize="20" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="8"/>
+                                <Button Grid.Row="6" Grid.Column="4" Content="9" FontSize="20" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="9"/>
 
-                                <Button Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3" Content="0" FontSize="17" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="0"/>
-                                <Button Grid.Row="8" Grid.Column="4" Content="." FontSize="18" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="."/>
+                                <Button Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3" Content="0" FontSize="20" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="0"/>
+                                <Button Grid.Row="8" Grid.Column="4" Content="." FontSize="22" Style="{StaticResource PosSecondaryButton}" Height="Auto" Command="{Binding PaymentNumpadKeyCommand}" CommandParameter="."/>
                             </Grid>
 
-                            <Border Background="#FFFFFF" BorderBrush="#38BDF8" BorderThickness="1.5" CornerRadius="4" Height="32" Padding="8,0" Margin="0,6,0,0">
-                                <TextBlock Text="{Binding UnicentaPaymentInputDisplay}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                            <Border Background="#FFFFFF" BorderBrush="#38BDF8" BorderThickness="1.5" CornerRadius="6" Height="40" Padding="12,0" Margin="0,8,0,0">
+                                <TextBlock Text="{Binding UnicentaPaymentInputDisplay}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Right"/>
                             </Border>
                         </StackPanel>
                     </Grid>
 
-                    <!-- Footer: Printer Toggle | Cancel & Confirm -->
-                    <Border BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
-                        <Grid>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <ToggleButton IsChecked="{Binding UnicentaPrintOnPayment, Mode=TwoWay}" Height="36" Padding="12,0" Cursor="Hand">
-                                    <ToggleButton.Template>
-                                        <ControlTemplate TargetType="ToggleButton">
-                                            <Border x:Name="PrBdr" Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <TextBlock Text="🖨  " FontSize="14"/>
-                                                    <TextBlock x:Name="PrTxt" Text="Printer OFF" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                                </StackPanel>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="PrBdr" Property="Background" Value="#E0F2FE"/>
-                                                    <Setter TargetName="PrBdr" Property="BorderBrush" Value="#38BDF8"/>
-                                                    <Setter TargetName="PrTxt" Property="Text" Value="Printer ON"/>
-                                                    <Setter TargetName="PrTxt" Property="Foreground" Value="#0369A1"/>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </ToggleButton.Template>
-                                </ToggleButton>
-                            </StackPanel>
-
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button Content="Cancel" Command="{Binding CancelUnicentaPaymentModalCommand}" Style="{StaticResource PosSecondaryButton}" Height="38" Width="104" Margin="0,0,10,0"/>
-                                <Button Content="✓" Command="{Binding ValidateUnicentaPaymentCommand}" IsEnabled="{Binding CanValidatePayment}"
-                                        Background="#3B82F6" Style="{StaticResource PosPrimaryButtonStyle}" Height="38" Width="104" FontSize="20" FontWeight="Bold"/>
-                            </StackPanel>
-                        </Grid>
+                    <!-- Footer: Cancel & Confirm -->
+                    <Border BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="{Binding TxtCancelBtn}" Command="{Binding CancelUnicentaPaymentModalCommand}" Style="{StaticResource PosSecondaryButton}" Height="46" Width="136" FontSize="15" Margin="0,0,12,0"/>
+                            <Button Content="✓" Command="{Binding ValidateUnicentaPaymentCommand}" IsEnabled="{Binding CanValidatePayment}"
+                                    Background="#3B82F6" Style="{StaticResource PosPrimaryButtonStyle}" Height="46" Width="136" FontSize="22" FontWeight="Bold"/>
+                        </StackPanel>
                     </Border>
                 </StackPanel>
             </ContentControl>
@@ -4220,27 +4192,27 @@
         <Grid Background="{StaticResource ModalBackdropBrush}"
               Panel.ZIndex="1360"
               Visibility="{Binding IsUnicentaChangeModalOpen, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}">
-            <ContentControl Width="420" Style="{StaticResource PosModalContainerStyle}" Padding="22,18">
+            <ContentControl Width="540" Style="{StaticResource PosModalContainerStyle}" Padding="28,24">
                 <StackPanel>
-                    <Grid Margin="0,0,0,14">
-                        <TextBlock Text="Payment Confirmed" FontSize="16" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                        <Button Command="{Binding ConfirmUnicentaChangeModalCommand}" Style="{StaticResource ModalCloseButtonStyle}" HorizontalAlignment="Right"/>
+                    <Grid Margin="0,0,0,18">
+                        <TextBlock Text="{Binding TxtPaymentConfirmedTitle}" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <Button Command="{Binding ConfirmUnicentaChangeModalCommand}" Style="{StaticResource ModalCloseButtonStyle}" Width="36" Height="36" HorizontalAlignment="Right"/>
                     </Grid>
 
-                    <Border Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,16">
+                    <Border Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1" CornerRadius="10" Padding="20,18" Margin="0,0,0,20">
                         <StackPanel>
-                            <Grid Margin="0,0,0,6">
-                                <TextBlock Text="{Binding ConfirmedTenderMethodLabel, StringFormat='{}{0}:'}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                <TextBlock Text="{Binding ConfirmedCashDisplay}" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Right"/>
+                            <Grid Margin="0,0,0,10">
+                                <TextBlock Text="{Binding ConfirmedTenderMethodLabel}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="{Binding ConfirmedCashDisplay}" FontSize="17.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Right"/>
                             </Grid>
-                            <Grid Margin="0,0,0,8">
-                                <TextBlock Text="{Binding TxtAmountPaidLabel}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                <TextBlock Text="{Binding ConfirmedPaidDisplay}" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}" HorizontalAlignment="Right"/>
+                            <Grid Margin="0,0,0,12">
+                                <TextBlock Text="{Binding TxtAmountPaidLabel}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="{Binding ConfirmedPaidDisplay}" FontSize="17.5" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}" HorizontalAlignment="Right"/>
                             </Grid>
-                            <Border Height="1" Background="{StaticResource BorderLightBrush}" Margin="0,2,0,8"/>
+                            <Border Height="1" Background="{StaticResource BorderLightBrush}" Margin="0,4,0,12"/>
                             <Grid>
-                                <TextBlock Text="Change:" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding ConfirmedChangeDisplay}" FontSize="24" FontWeight="Bold" Foreground="{StaticResource ActiveGreenBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding TxtChangeColonLabel}" FontSize="28" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding ConfirmedChangeDisplay}" FontSize="32" FontWeight="Bold" Foreground="{StaticResource ActiveGreenBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -4250,12 +4222,12 @@
                                 Command="{Binding PrintReceiptCommand}"
                                 Visibility="{Binding IsPrintButtonVisible, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}"
                                 Style="{StaticResource PosSecondaryButton}"
-                                Height="40" Width="120" HorizontalAlignment="Left"/>
+                                Height="50" Width="160" FontSize="16" HorizontalAlignment="Left"/>
 
-                        <Button Content="OK"
+                        <Button Content="{Binding TxtOkBtn}"
                                 Command="{Binding ConfirmUnicentaChangeModalCommand}"
                                 Style="{StaticResource PosPrimaryButtonStyle}"
-                                Height="40" Width="120" HorizontalAlignment="Right"/>
+                                Height="50" Width="160" FontSize="16" FontWeight="Bold" HorizontalAlignment="Right"/>
                     </Grid>
                 </StackPanel>
             </ContentControl>

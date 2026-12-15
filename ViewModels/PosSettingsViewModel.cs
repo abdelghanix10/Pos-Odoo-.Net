@@ -64,6 +64,8 @@ public class PosSettingsViewModel : INotifyPropertyChanged
     private bool _isHideProductPriceEnabled;
     private bool _isShowCashChangeEnabled = true;
     private bool _isToastNotificationsEnabled = true;
+    private bool _isWifiVoucherEnabled;
+    private bool _isPrintWifiVoucherButtonEnabled;
 
     // 13. Numbers first, or products
     private string _numbersFirstOrProducts = "products";
@@ -75,6 +77,8 @@ public class PosSettingsViewModel : INotifyPropertyChanged
     private ReceiptDesignRecord? _editingReceiptDesign;
     private string _designEditorName = string.Empty;
     private bool _designEditorOpenCashDrawerOnly;
+    private bool _designEditorIncludeWifiVoucher;
+    private MikroTikSettingsRecord? _mikrotikSettingsForPreview;
     private string _designEditorReceiptXml = string.Empty;
     // Operating Company & Live Preview state
     private CompanyRecord? _operatingCompany;
@@ -716,6 +720,18 @@ public class PosSettingsViewModel : INotifyPropertyChanged
         }
     }
 
+    public bool IsWifiVoucherEnabled
+    {
+        get => _isWifiVoucherEnabled;
+        set { if (_isWifiVoucherEnabled != value) { _isWifiVoucherEnabled = value; OnPropertyChanged(); AutoSaveIfLoaded(); } }
+    }
+
+    public bool IsPrintWifiVoucherButtonEnabled
+    {
+        get => _isPrintWifiVoucherButtonEnabled;
+        set { if (_isPrintWifiVoucherButtonEnabled != value) { _isPrintWifiVoucherButtonEnabled = value; OnPropertyChanged(); AutoSaveIfLoaded(); } }
+    }
+
     public string NumbersFirstOrProducts
     {
         get => _numbersFirstOrProducts;
@@ -886,9 +902,11 @@ public class PosSettingsViewModel : INotifyPropertyChanged
                 {
                     _designEditorName = value.Name;
                     _designEditorOpenCashDrawerOnly = value.OpenCashDrawerOnly;
+                    _designEditorIncludeWifiVoucher = value.IncludeWifiVoucher;
                     _designEditorReceiptXml = value.ReceiptXml;
                     OnPropertyChanged(nameof(DesignEditorName));
                     OnPropertyChanged(nameof(DesignEditorOpenCashDrawerOnly));
+                    OnPropertyChanged(nameof(DesignEditorIncludeWifiVoucher));
                     OnPropertyChanged(nameof(IsPreviewCashDrawerOnly));
                     OnPropertyChanged(nameof(DesignEditorReceiptXml));
                     RefreshLivePreviewNow();
@@ -914,6 +932,20 @@ public class PosSettingsViewModel : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsPreviewCashDrawerOnly));
                 RefreshLivePreviewNow();
+            }
+        }
+    }
+
+    public bool DesignEditorIncludeWifiVoucher
+    {
+        get => _designEditorIncludeWifiVoucher;
+        set
+        {
+            if (_designEditorIncludeWifiVoucher != value)
+            {
+                _designEditorIncludeWifiVoucher = value;
+                OnPropertyChanged();
+                ScheduleLivePreviewRefresh();
             }
         }
     }
@@ -947,7 +979,9 @@ public class PosSettingsViewModel : INotifyPropertyChanged
             DesignEditorOpenCashDrawerOnly,
             _operatingCompany,
             _printHeaderLogo,
-            dotWidth);
+            dotWidth,
+            DesignEditorIncludeWifiVoucher,
+            _mikrotikSettingsForPreview);
 
         if (bmp != null)
             LivePreviewBitmap = bmp;
@@ -996,6 +1030,7 @@ public class PosSettingsViewModel : INotifyPropertyChanged
             // Load Operating Company & Printer Preferences from General Settings
             var companies = await db.LoadAllCompaniesAsync();
             var genSettings = await db.GetGeneralSettingsAsync();
+            _mikrotikSettingsForPreview = await db.GetMikroTikSettingsAsync();
             CompanyRecord? opCompany = null;
             if (genSettings.DefaultCompanyId.HasValue)
             {
@@ -1137,6 +1172,8 @@ public class PosSettingsViewModel : INotifyPropertyChanged
             IsHideProductPriceEnabled = config.IsHideProductPriceEnabled;
             IsShowCashChangeEnabled = config.IsShowCashChangeEnabled;
             IsToastNotificationsEnabled = config.IsToastNotificationsEnabled;
+            IsWifiVoucherEnabled = config.IsWifiVoucherEnabled;
+            IsPrintWifiVoucherButtonEnabled = config.IsPrintWifiVoucherButtonEnabled;
             NumbersFirstOrProducts = string.IsNullOrWhiteSpace(config.NumbersFirstOrProducts) ? "products" : config.NumbersFirstOrProducts;
             PosLayout = string.IsNullOrWhiteSpace(config.PosLayout) ? "standard" : config.PosLayout;
             PaymentLayout = string.IsNullOrWhiteSpace(config.PaymentLayout) ? "standard" : config.PaymentLayout;
@@ -1212,6 +1249,8 @@ public class PosSettingsViewModel : INotifyPropertyChanged
         _selectedConfig.IsHideProductPriceEnabled = IsHideProductPriceEnabled;
         _selectedConfig.IsShowCashChangeEnabled = IsShowCashChangeEnabled;
         _selectedConfig.IsToastNotificationsEnabled = IsToastNotificationsEnabled;
+        _selectedConfig.IsWifiVoucherEnabled = IsWifiVoucherEnabled;
+        _selectedConfig.IsPrintWifiVoucherButtonEnabled = IsPrintWifiVoucherButtonEnabled;
         _selectedConfig.NumbersFirstOrProducts = NumbersFirstOrProducts;
         _selectedConfig.PosLayout = PosLayout;
         _selectedConfig.PaymentLayout = PaymentLayout;
@@ -1252,6 +1291,7 @@ public class PosSettingsViewModel : INotifyPropertyChanged
 
         EditingReceiptDesign.Name = string.IsNullOrWhiteSpace(DesignEditorName) ? "Custom Receipt" : DesignEditorName.Trim();
         EditingReceiptDesign.OpenCashDrawerOnly = DesignEditorOpenCashDrawerOnly;
+        EditingReceiptDesign.IncludeWifiVoucher = DesignEditorIncludeWifiVoucher;
         EditingReceiptDesign.ReceiptXml = DesignEditorReceiptXml ?? string.Empty;
         EditingReceiptDesign.CompanyId = null;
         EditingReceiptDesign.CompanyName = null;

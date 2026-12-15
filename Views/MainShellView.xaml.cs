@@ -690,6 +690,7 @@ public partial class MainShellView : UserControl
         TabPrinter.Style = inactiveStyle;
         TabBackup.Style = inactiveStyle;
         TabLanguage.Style = inactiveStyle;
+        TabMikroTik.Style = inactiveStyle;
 
         clickedTab.Style = activeStyle;
 
@@ -700,6 +701,7 @@ public partial class MainShellView : UserControl
         PrinterSettingsScrollViewer.Visibility = Visibility.Collapsed;
         BackupSettingsScrollViewer.Visibility = Visibility.Collapsed;
         LanguageSettingsScrollViewer.Visibility = Visibility.Collapsed;
+        MikroTikSettingsScrollViewer.Visibility = Visibility.Collapsed;
 
         switch (tabTag)
         {
@@ -724,6 +726,164 @@ public partial class MainShellView : UserControl
                 LanguageSettingsScrollViewer.Visibility = Visibility.Visible;
                 _ = LoadGeneralAndPrinterSettingsAsync();
                 break;
+            case "MikroTik":
+                MikroTikSettingsScrollViewer.Visibility = Visibility.Visible;
+                _ = LoadMikroTikSettingsAsync();
+                break;
+        }
+    }
+
+    private bool _isLoadingMikroTik;
+    private bool _isMikroTikPassRevealed;
+
+    private async Task LoadMikroTikSettingsAsync()
+    {
+        _isLoadingMikroTik = true;
+        try
+        {
+            var s = await SqliteDatabaseService.Instance.GetMikroTikSettingsAsync();
+            MikroTikHostTextBox.Text = s.Host;
+            SelectComboItemByTag(MikroTikProtocolComboBox, s.Protocol, "BinaryApi");
+            MikroTikPortTextBox.Text = s.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            MikroTikUsernameTextBox.Text = s.Username;
+            MikroTikPasswordMasked.Password = s.Password;
+            MikroTikPasswordRevealed.Text = s.Password;
+            MikroTikHotspotServerTextBox.Text = s.HotspotServer;
+
+            SelectComboItemByTag(MikroTikCodeCompositionComboBox, s.CodeComposition, "alphanumeric");
+            MikroTikCodeLengthTextBox.Text = s.CodeLength.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            MikroTikCodePrefixTextBox.Text = s.CodePrefix;
+            SelectComboItemByTag(MikroTikAuthModeComboBox, s.AuthMode, "username_only");
+            SelectComboItemByTag(MikroTikDurationModeComboBox, s.DurationMode, "usage");
+            MikroTikDurationHoursTextBox.Text = s.DurationHours.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            MikroTikSharedUsersTextBox.Text = s.SharedUsers.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            MikroTikPosTimeoutTextBox.Text = s.PosTimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            MikroTikLoginUrlTextBox.Text = s.LoginUrl;
+            MikroTikVoucherXmlTextBox.Text = s.VoucherLayoutXml;
+        }
+        finally
+        {
+            _isLoadingMikroTik = false;
+        }
+        await RefreshMikroTikVoucherPreviewAsync();
+    }
+
+    private MikroTikSettingsRecord ReadMikroTikForm()
+    {
+        int.TryParse(MikroTikPortTextBox.Text.Trim(), out int port);
+        int.TryParse(MikroTikCodeLengthTextBox.Text.Trim(), out int codeLen);
+        decimal.TryParse(MikroTikDurationHoursTextBox.Text.Trim(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out decimal hours);
+        int.TryParse(MikroTikSharedUsersTextBox.Text.Trim(), out int shared);
+        int.TryParse(MikroTikPosTimeoutTextBox.Text.Trim(), out int timeout);
+
+        return new MikroTikSettingsRecord
+        {
+            Host = MikroTikHostTextBox.Text.Trim(),
+            Protocol = GetSelectedComboTag(MikroTikProtocolComboBox, "BinaryApi"),
+            Port = port > 0 ? port : 8728,
+            Username = MikroTikUsernameTextBox.Text.Trim(),
+            Password = _isMikroTikPassRevealed ? MikroTikPasswordRevealed.Text : MikroTikPasswordMasked.Password,
+            HotspotServer = MikroTikHotspotServerTextBox.Text.Trim(),
+            CodeComposition = GetSelectedComboTag(MikroTikCodeCompositionComboBox, "alphanumeric"),
+            CodeLength = codeLen > 0 ? codeLen : 6,
+            CodePrefix = MikroTikCodePrefixTextBox.Text.Trim(),
+            AuthMode = GetSelectedComboTag(MikroTikAuthModeComboBox, "username_only"),
+            DurationMode = GetSelectedComboTag(MikroTikDurationModeComboBox, "usage"),
+            DurationHours = hours > 0 ? hours : 2.0m,
+            SharedUsers = shared > 0 ? shared : 1,
+            PosTimeoutSeconds = timeout > 0 ? timeout : 4,
+            LoginUrl = MikroTikLoginUrlTextBox.Text.Trim(),
+            VoucherLayoutXml = MikroTikVoucherXmlTextBox.Text
+        };
+    }
+
+    private void MikroTikProtocolComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingMikroTik || MikroTikPortTextBox == null) return;
+        string tag = GetSelectedComboTag(MikroTikProtocolComboBox, "BinaryApi");
+        MikroTikPortTextBox.Text = tag == "RestApi" ? "80" : "8728";
+    }
+
+    private void ToggleMikroTikPassword_Click(object sender, RoutedEventArgs e)
+    {
+        _isMikroTikPassRevealed = !_isMikroTikPassRevealed;
+        if (_isMikroTikPassRevealed)
+        {
+            MikroTikPasswordRevealed.Text = MikroTikPasswordMasked.Password;
+            MikroTikPasswordMasked.Visibility = Visibility.Collapsed;
+            MikroTikPasswordRevealed.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            MikroTikPasswordMasked.Password = MikroTikPasswordRevealed.Text;
+            MikroTikPasswordRevealed.Visibility = Visibility.Collapsed;
+            MikroTikPasswordMasked.Visibility = Visibility.Visible;
+        }
+    }
+
+    private async void MikroTikPreviewInput_Changed(object sender, EventArgs e)
+    {
+        if (!_isLoadingMikroTik && IsLoaded)
+            await RefreshMikroTikVoucherPreviewAsync();
+    }
+
+    private async void RefreshMikroTikPreviewBtn_Click(object sender, RoutedEventArgs e) =>
+        await RefreshMikroTikVoucherPreviewAsync();
+
+    private void ResetMikroTikVoucherXmlBtn_Click(object sender, RoutedEventArgs e) =>
+        MikroTikVoucherXmlTextBox.Text = MikroTikSettingsRecord.GetDefaultVoucherXml();
+
+    private async Task RefreshMikroTikVoucherPreviewAsync()
+    {
+        try
+        {
+            var form = ReadMikroTikForm();
+            var gen = await SqliteDatabaseService.Instance.GetGeneralSettingsAsync();
+            var companies = await SqliteDatabaseService.Instance.LoadAllCompaniesAsync();
+            var company = companies.FirstOrDefault(c => gen.DefaultCompanyId.HasValue && (c.Id == gen.DefaultCompanyId.Value || c.OdooId == gen.DefaultCompanyId.Value))
+                          ?? companies.FirstOrDefault();
+            int dots = PosPrinterService.GetPrinterDotWidth(gen.PaperWidth, gen.DefaultPrinterName);
+
+            var (img, err) = ReceiptBitmapRenderer.RenderVoucherPreview(form, company, dots);
+            if (img != null) MikroTikVoucherPreviewImage.Source = img;
+            MikroTikVoucherPreviewErrorText.Text = err ?? string.Empty;
+            MikroTikVoucherPreviewErrorBanner.Visibility = string.IsNullOrWhiteSpace(err) ? Visibility.Collapsed : Visibility.Visible;
+        }
+        catch { }
+    }
+
+    private async void TestMikroTikConnectionBtn_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            TestMikroTikConnectionBtn.IsEnabled = false;
+            MikroTikStatusText.Text = "Testing...";
+            var form = ReadMikroTikForm();
+            var (ok, msg) = await MikroTikService.Instance.TestConnectionAsync(form);
+            MikroTikStatusText.Text = msg;
+            MikroTikStatusText.Foreground = ok
+                ? GetSafeBrush("ActiveGreenBrush", Color.FromRgb(0x10, 0xB9, 0x81))
+                : GetSafeBrush("DangerRedBrush", Color.FromRgb(0xDC, 0x26, 0x26));
+            ShowToast(msg, isError: !ok);
+        }
+        finally
+        {
+            TestMikroTikConnectionBtn.IsEnabled = true;
+        }
+    }
+
+    private async void SaveMikroTikSettingsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var form = ReadMikroTikForm();
+            await SqliteDatabaseService.Instance.SaveMikroTikSettingsAsync(form);
+            await RefreshMikroTikVoucherPreviewAsync();
+            ShowToast("MikroTik settings saved successfully.");
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"Failed to save MikroTik settings: {ex.Message}", isError: true);
         }
     }
 

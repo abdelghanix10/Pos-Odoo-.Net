@@ -1053,6 +1053,9 @@ public partial class PosRegisterViewModel : ViewModelBase
     public bool IsPrintButtonVisible =>
         CurrentConfig == null || CurrentConfig.IsPrintButtonEnabled;
 
+    public bool IsPrintWifiVoucherButtonVisible =>
+        CurrentConfig != null && CurrentConfig.IsPrintWifiVoucherButtonEnabled;
+
     public bool IsSplitPosLayout => CurrentConfig?.IsSplitLayout == true;
     public bool IsStandardPosLayout => !IsSplitPosLayout;
 
@@ -1172,6 +1175,7 @@ public partial class PosRegisterViewModel : ViewModelBase
     public string TxtOrdersTab => IsArabicPos ? "الطلبات" : "Orders";
     public string TxtNewOrderTooltip => IsArabicPos ? "طلب جديد" : "New Order";
     public string TxtPrintLastReceipt => IsArabicPos ? "طباعة آخر إيصال" : "Print Last Receipt";
+    public string TxtPrintWifiVoucherBtn => IsArabicPos ? "طباعة قسيمة Wi-Fi" : "Print Wi-Fi Voucher";
     public string TxtSearchProductsPlaceholder => IsArabicPos ? "البحث عن المنتجات..." : "Search products...";
     public string TxtMenuTooltip => IsArabicPos ? "القائمة" : "Menu";
 
@@ -1294,6 +1298,7 @@ public partial class PosRegisterViewModel : ViewModelBase
         OnPropertyChanged(nameof(TxtOrdersTab));
         OnPropertyChanged(nameof(TxtNewOrderTooltip));
         OnPropertyChanged(nameof(TxtPrintLastReceipt));
+        OnPropertyChanged(nameof(TxtPrintWifiVoucherBtn));
         OnPropertyChanged(nameof(TxtSearchProductsPlaceholder));
         OnPropertyChanged(nameof(TxtMenuTooltip));
         OnPropertyChanged(nameof(TxtItemColumn));
@@ -1538,6 +1543,7 @@ public partial class PosRegisterViewModel : ViewModelBase
         OnPropertyChanged(nameof(OneClickPaymentButtonLabel));
         OnPropertyChanged(nameof(IsPrintLastReceiptVisible));
         OnPropertyChanged(nameof(IsPrintButtonVisible));
+        OnPropertyChanged(nameof(IsPrintWifiVoucherButtonVisible));
         OnPropertyChanged(nameof(IsSplitPosLayout));
         OnPropertyChanged(nameof(IsStandardPosLayout));
         OnPropertyChanged(nameof(IsCenteredPaymentLayout));
@@ -1656,6 +1662,8 @@ public partial class PosRegisterViewModel : ViewModelBase
                 config.IsHideProductPriceEnabled = fresh.IsHideProductPriceEnabled;
                 config.PosAppLayout = fresh.PosAppLayout;
                 config.IsToastNotificationsEnabled = fresh.IsToastNotificationsEnabled;
+                config.IsWifiVoucherEnabled = fresh.IsWifiVoucherEnabled;
+                config.IsPrintWifiVoucherButtonEnabled = fresh.IsPrintWifiVoucherButtonEnabled;
             }
         }
         catch { }
@@ -3704,6 +3712,17 @@ public partial class PosRegisterViewModel : ViewModelBase
                 enqueueForOdooSync: true
             );
 
+            // Generate MikroTik Wi-Fi voucher within POS Timeout if enabled in POS Settings
+            if (CurrentConfig?.IsWifiVoucherEnabled == true)
+            {
+                try
+                {
+                    var mkSettings = await SqliteDatabaseService.Instance.GetMikroTikSettingsAsync();
+                    order.WifiVoucher = await MikroTikService.Instance.GenerateVoucherWithTimeoutAsync(mkSettings);
+                }
+                catch { order.WifiVoucher = null; }
+            }
+
             order.Lines.Clear();
             foreach (var l in lines) order.Lines.Add(l);
             order.Payments.Clear();
@@ -3874,6 +3893,12 @@ public partial class PosRegisterViewModel : ViewModelBase
         bool mainIsDrawerOnly = IsDrawerOnly(mainDesign);
         bool secondIsDrawerOnly = IsDrawerOnly(secondDesign);
 
+        bool includeVoucher =
+            (CurrentConfig?.IsWifiVoucherEnabled == true) &&
+            (mainDesign?.IncludeWifiVoucher == true) &&
+            order.WifiVoucher != null;
+        WifiVoucherData? voucherToPrint = includeVoucher ? order.WifiVoucher : null;
+
         ReceiptPreviewTitle = isAutoPrint ? "Automatic Receipt Printed" : "Order Receipt";
         ReceiptPreviewDesignBadge = mainDesign != null
             ? (mainIsDrawerOnly ? $"{mainDesign.Name} (Cash Drawer Only)" : $"Custom Design: {mainDesign.Name}")
@@ -3922,8 +3947,15 @@ public partial class PosRegisterViewModel : ViewModelBase
                 }
                 else
                 {
+                    string? voucherXml = null;
+                    if (voucherToPrint != null)
+                    {
+                        var mkSettings = await SqliteDatabaseService.Instance.GetMikroTikSettingsAsync();
+                        voucherXml = mkSettings.VoucherLayoutXml;
+                    }
                     var bitmap = ReceiptBitmapRenderer.RenderOrderReceipt(
-                        order, mainDesignCopy, company, shopNameCopy, gen.PrintHeaderLogo, dotWidth);
+                        order, mainDesignCopy, company, shopNameCopy, gen.PrintHeaderLogo, dotWidth,
+                        voucherToPrint, voucherXml);
                     PosPrinterService.PrintBgraRasterToEscPos(
                         gen.DefaultPrinterName, bitmap.BgraPixels, bitmap.Width, bitmap.Height,
                         cashDrawerPulse: gen.CashDrawerPulse, cutMode: gen.PrinterCutMode);
@@ -3950,6 +3982,45 @@ public partial class PosRegisterViewModel : ViewModelBase
                 System.Diagnostics.Debug.WriteLine($"[PosRegister] Printer send error: {ex.Message}");
             }
         });
+    }
+
+    [RelayCommand]
+    public async Task PrintStandaloneWifiVoucherAsync()
+    {
+        try
+        {
+            var mkSettings = await SqliteDatabaseService.Instance.GetMikroTikSettingsAsync();
+            var voucher = await MikroTikService.Instance.GenerateVoucherWithTimeoutAsync(mkSettings);
+            if (voucher == null)
+            {
+                ShowPosToast(IsArabicPos
+                    ? "انتهت مهلة MikroTik — تعذر إنشاء قسيمة Wi-Fi"
+                    : "MikroTik timeout — could not generate Wi-Fi voucher.");
+                return;
+            }
+
+            string shopNameCopy = ActiveShopName;
+            var companiesSnapshot = _allCompanies.ToList();
+
+            _ = Task.Run(async () =>
+            {
+                var gen = await SqliteDatabaseService.Instance.GetGeneralSettingsAsync();
+                int dotWidth = PosPrinterService.GetPrinterDotWidth(gen.PaperWidth, gen.DefaultPrinterName);
+                var company = ResolveReceiptCompany(gen, companiesSnapshot);
+                var bmp = ReceiptBitmapRenderer.RenderStandaloneVoucher(voucher, mkSettings, company, shopNameCopy, dotWidth);
+                PosPrinterService.PrintBgraRasterToEscPos(
+                    gen.DefaultPrinterName, bmp.BgraPixels, bmp.Width, bmp.Height,
+                    cashDrawerPulse: false, cutMode: gen.PrinterCutMode);
+            });
+
+            ShowPosToast(IsArabicPos
+                ? $"تمت طباعة قسيمة Wi-Fi: {voucher.Code}"
+                : $"Wi-Fi voucher printed: {voucher.Code}");
+        }
+        catch (Exception ex)
+        {
+            ShowPosToast($"Wi-Fi voucher error: {ex.Message}");
+        }
     }
 
     [RelayCommand]

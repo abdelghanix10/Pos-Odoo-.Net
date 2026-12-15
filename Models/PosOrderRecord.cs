@@ -271,6 +271,9 @@ public class PosOrderRecord : INotifyPropertyChanged
         set { if (_posReference != value) { _posReference = value; OnPropertyChanged(); } }
     }
 
+    // Transient MikroTik Wi-Fi voucher generated for this order (not persisted to the orders table).
+    public WifiVoucherData? WifiVoucher { get; set; }
+
     public string TrackingNumber
     {
         get => _trackingNumber;

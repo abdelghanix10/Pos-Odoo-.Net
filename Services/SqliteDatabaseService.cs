@@ -334,6 +334,7 @@ public class SqliteDatabaseService
     private List<PosConfigRecord>? _cachedPosConfigs;
     private List<PosOrderRecord>? _cachedAllOrders;
     private GeneralSettingsRecord? _cachedGeneralSettings;
+    private MikroTikSettingsRecord? _cachedMikroTikSettings;
 
     public void InvalidateAllCaches()
     {
@@ -345,6 +346,7 @@ public class SqliteDatabaseService
         _cachedPosConfigs = null;
         _cachedAllOrders = null;
         _cachedGeneralSettings = null;
+        _cachedMikroTikSettings = null;
     }
 
     public async Task WarmupCacheAsync()
@@ -757,6 +759,27 @@ public class SqliteDatabaseService
                 LastError TEXT,
                 CreatedAt TEXT DEFAULT CURRENT_TIMESTAMP
             );
+
+            CREATE TABLE IF NOT EXISTS MikroTikSettings (
+                Id INTEGER PRIMARY KEY CHECK (Id = 1),
+                Host TEXT DEFAULT '192.168.88.1',
+                Protocol TEXT DEFAULT 'BinaryApi',
+                Port INTEGER DEFAULT 8728,
+                Username TEXT DEFAULT 'admin',
+                Password TEXT DEFAULT '',
+                HotspotServer TEXT DEFAULT 'all',
+                CodeComposition TEXT DEFAULT 'alphanumeric',
+                CodeLength INTEGER DEFAULT 6,
+                CodePrefix TEXT DEFAULT '',
+                AuthMode TEXT DEFAULT 'username_only',
+                DurationMode TEXT DEFAULT 'usage',
+                DurationHours REAL DEFAULT 2.0,
+                SharedUsers INTEGER DEFAULT 1,
+                PosTimeoutSeconds INTEGER DEFAULT 4,
+                LoginUrl TEXT DEFAULT 'http://wifi.local/login',
+                VoucherLayoutXml TEXT DEFAULT '',
+                UpdatedAt TEXT DEFAULT CURRENT_TIMESTAMP
+            );
             """;
         command.ExecuteNonQuery();
 
@@ -858,7 +881,10 @@ public class SqliteDatabaseService
             "ALTER TABLE PosConfigs ADD COLUMN IsShowCashChangeEnabled INTEGER DEFAULT 1;",
             "ALTER TABLE PosConfigs ADD COLUMN PosAppLayout TEXT DEFAULT 'odoo';",
             "ALTER TABLE PosConfigs ADD COLUMN IsToastNotificationsEnabled INTEGER DEFAULT 1;",
-            "ALTER TABLE PosReceiptDesigns ADD COLUMN CompanyId INTEGER;"
+            "ALTER TABLE PosReceiptDesigns ADD COLUMN CompanyId INTEGER;",
+            "ALTER TABLE PosReceiptDesigns ADD COLUMN IncludeWifiVoucher INTEGER DEFAULT 0;",
+            "ALTER TABLE PosConfigs ADD COLUMN IsWifiVoucherEnabled INTEGER DEFAULT 0;",
+            "ALTER TABLE PosConfigs ADD COLUMN IsPrintWifiVoucherButtonEnabled INTEGER DEFAULT 0;"
         ];
 
         foreach (string sql in migrations)
@@ -4369,7 +4395,9 @@ public class SqliteDatabaseService
                    COALESCE(c.IsShowCashChangeEnabled, 1),
                    c.PrintButtonReceiptDesignId,
                    COALESCE(c.PosAppLayout, 'odoo'),
-                   COALESCE(c.IsToastNotificationsEnabled, 1)
+                   COALESCE(c.IsToastNotificationsEnabled, 1),
+                   COALESCE(c.IsWifiVoucherEnabled, 0),
+                   COALESCE(c.IsPrintWifiVoucherButtonEnabled, 0)
             FROM PosConfigs c
             LEFT JOIN Users u ON c.ActiveUserId = u.OdooId
             ORDER BY COALESCE(c.OdooId, c.Id) ASC;
@@ -4420,7 +4448,9 @@ public class SqliteDatabaseService
                 IsShowCashChangeEnabled = reader.IsDBNull(37) || reader.GetInt32(37) != 0,
                 PrintButtonReceiptDesignId = reader.IsDBNull(38) ? null : reader.GetInt64(38),
                 PosAppLayout = reader.IsDBNull(39) ? "odoo" : reader.GetString(39),
-                IsToastNotificationsEnabled = reader.IsDBNull(40) || reader.GetInt32(40) != 0
+                IsToastNotificationsEnabled = reader.IsDBNull(40) || reader.GetInt32(40) != 0,
+                IsWifiVoucherEnabled = !reader.IsDBNull(41) && reader.GetInt32(41) != 0,
+                IsPrintWifiVoucherButtonEnabled = !reader.IsDBNull(42) && reader.GetInt32(42) != 0
             });
         }
 
@@ -4635,6 +4665,8 @@ public class SqliteDatabaseService
                 IsHideProductPriceEnabled = @hideProductPrice,
                 IsShowCashChangeEnabled = @showCashChange,
                 IsToastNotificationsEnabled = @toastNotificationsEnabled,
+                IsWifiVoucherEnabled = @wifiVoucherEnabled,
+                IsPrintWifiVoucherButtonEnabled = @printWifiBtnEnabled,
                 PosAppLayout = @posAppLayout,
                 UpdatedAt = CURRENT_TIMESTAMP
             WHERE Id = @id OR OdooId = @odooId;
@@ -4660,6 +4692,8 @@ public class SqliteDatabaseService
         cmd.Parameters.AddWithValue("@hideProductPrice", config.IsHideProductPriceEnabled ? 1 : 0);
         cmd.Parameters.AddWithValue("@showCashChange", config.IsShowCashChangeEnabled ? 1 : 0);
         cmd.Parameters.AddWithValue("@toastNotificationsEnabled", config.IsToastNotificationsEnabled ? 1 : 0);
+        cmd.Parameters.AddWithValue("@wifiVoucherEnabled", config.IsWifiVoucherEnabled ? 1 : 0);
+        cmd.Parameters.AddWithValue("@printWifiBtnEnabled", config.IsPrintWifiVoucherButtonEnabled ? 1 : 0);
         cmd.Parameters.AddWithValue("@posAppLayout", config.PosAppLayout ?? "odoo");
         cmd.Parameters.AddWithValue("@id", config.Id);
         cmd.Parameters.AddWithValue("@odooId", config.OdooId);
@@ -4679,7 +4713,7 @@ public class SqliteDatabaseService
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             SELECT d.Id, d.Name, COALESCE(d.OpenCashDrawerOnly, 0), COALESCE(d.ReceiptXml, ''), COALESCE(d.UpdatedAt, ''),
-                   d.CompanyId, c.Name AS CompanyName
+                   d.CompanyId, c.Name AS CompanyName, COALESCE(d.IncludeWifiVoucher, 0)
             FROM PosReceiptDesigns d
             LEFT JOIN Companies c ON d.CompanyId = c.OdooId OR d.CompanyId = c.Id
             ORDER BY d.Id ASC;
@@ -4696,7 +4730,8 @@ public class SqliteDatabaseService
                 ReceiptXml = reader.GetString(3),
                 UpdatedAt = reader.GetString(4),
                 CompanyId = reader.IsDBNull(5) ? null : reader.GetInt64(5),
-                CompanyName = reader.IsDBNull(6) ? null : reader.GetString(6)
+                CompanyName = reader.IsDBNull(6) ? null : reader.GetString(6),
+                IncludeWifiVoucher = reader.GetInt32(7) != 0
             });
         }
 
@@ -4717,6 +4752,7 @@ public class SqliteDatabaseService
                     OpenCashDrawerOnly = @openDrawerOnly,
                     ReceiptXml = @xml,
                     CompanyId = @companyId,
+                    IncludeWifiVoucher = @includeWifiVoucher,
                     UpdatedAt = CURRENT_TIMESTAMP
                 WHERE Id = @id;
                 """;
@@ -4725,14 +4761,15 @@ public class SqliteDatabaseService
         else
         {
             cmd.CommandText = """
-                INSERT INTO PosReceiptDesigns (Name, OpenCashDrawerOnly, ReceiptXml, CompanyId, UpdatedAt)
-                VALUES (@name, @openDrawerOnly, @xml, @companyId, CURRENT_TIMESTAMP);
+                INSERT INTO PosReceiptDesigns (Name, OpenCashDrawerOnly, ReceiptXml, CompanyId, IncludeWifiVoucher, UpdatedAt)
+                VALUES (@name, @openDrawerOnly, @xml, @companyId, @includeWifiVoucher, CURRENT_TIMESTAMP);
                 SELECT last_insert_rowid();
                 """;
         }
 
         cmd.Parameters.AddWithValue("@name", string.IsNullOrWhiteSpace(design.Name) ? "New Receipt Design" : design.Name.Trim());
         cmd.Parameters.AddWithValue("@openDrawerOnly", design.OpenCashDrawerOnly ? 1 : 0);
+        cmd.Parameters.AddWithValue("@includeWifiVoucher", design.IncludeWifiVoucher ? 1 : 0);
         cmd.Parameters.AddWithValue("@xml", design.ReceiptXml ?? string.Empty);
         cmd.Parameters.AddWithValue("@companyId", (object?)design.CompanyId ?? DBNull.Value);
 
@@ -5029,6 +5066,92 @@ public class SqliteDatabaseService
         {
             _writeLock.Release();
         }
+    }
+
+    public async Task<MikroTikSettingsRecord> GetMikroTikSettingsAsync()
+    {
+        if (_cachedMikroTikSettings != null) return _cachedMikroTikSettings;
+
+        var rec = new MikroTikSettingsRecord();
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT Host, Protocol, Port, Username, Password, HotspotServer,
+                   CodeComposition, CodeLength, CodePrefix, AuthMode,
+                   DurationMode, DurationHours, SharedUsers, PosTimeoutSeconds,
+                   LoginUrl, VoucherLayoutXml
+            FROM MikroTikSettings WHERE Id = 1;
+            """;
+
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (await r.ReadAsync())
+        {
+            rec.Host = r.IsDBNull(0) ? "192.168.88.1" : r.GetString(0);
+            rec.Protocol = r.IsDBNull(1) ? "BinaryApi" : r.GetString(1);
+            rec.Port = r.IsDBNull(2) ? 8728 : r.GetInt32(2);
+            rec.Username = r.IsDBNull(3) ? "admin" : r.GetString(3);
+            rec.Password = r.IsDBNull(4) ? "" : r.GetString(4);
+            rec.HotspotServer = r.IsDBNull(5) ? "all" : r.GetString(5);
+            rec.CodeComposition = r.IsDBNull(6) ? "alphanumeric" : r.GetString(6);
+            rec.CodeLength = r.IsDBNull(7) ? 6 : r.GetInt32(7);
+            rec.CodePrefix = r.IsDBNull(8) ? "" : r.GetString(8);
+            rec.AuthMode = r.IsDBNull(9) ? "username_only" : r.GetString(9);
+            rec.DurationMode = r.IsDBNull(10) ? "usage" : r.GetString(10);
+            rec.DurationHours = r.IsDBNull(11) ? 2.0m : Convert.ToDecimal(r.GetDouble(11));
+            rec.SharedUsers = r.IsDBNull(12) ? 1 : r.GetInt32(12);
+            rec.PosTimeoutSeconds = r.IsDBNull(13) ? 4 : r.GetInt32(13);
+            rec.LoginUrl = r.IsDBNull(14) ? "http://wifi.local/login" : r.GetString(14);
+            string xml = r.IsDBNull(15) ? "" : r.GetString(15);
+            rec.VoucherLayoutXml = string.IsNullOrWhiteSpace(xml) ? MikroTikSettingsRecord.GetDefaultVoucherXml() : xml;
+        }
+
+        _cachedMikroTikSettings = rec;
+        return rec;
+    }
+
+    public async Task SaveMikroTikSettingsAsync(MikroTikSettingsRecord settings)
+    {
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO MikroTikSettings (Id, Host, Protocol, Port, Username, Password, HotspotServer,
+                                          CodeComposition, CodeLength, CodePrefix, AuthMode,
+                                          DurationMode, DurationHours, SharedUsers, PosTimeoutSeconds,
+                                          LoginUrl, VoucherLayoutXml, UpdatedAt)
+            VALUES (1, @host, @proto, @port, @user, @pass, @srv,
+                    @comp, @len, @prefix, @auth,
+                    @durMode, @durHours, @shared, @timeout,
+                    @url, @xml, CURRENT_TIMESTAMP)
+            ON CONFLICT(Id) DO UPDATE SET
+                Host = @host, Protocol = @proto, Port = @port, Username = @user, Password = @pass, HotspotServer = @srv,
+                CodeComposition = @comp, CodeLength = @len, CodePrefix = @prefix, AuthMode = @auth,
+                DurationMode = @durMode, DurationHours = @durHours, SharedUsers = @shared, PosTimeoutSeconds = @timeout,
+                LoginUrl = @url, VoucherLayoutXml = @xml, UpdatedAt = CURRENT_TIMESTAMP;
+            """;
+
+        cmd.Parameters.AddWithValue("@host", settings.Host?.Trim() ?? "192.168.88.1");
+        cmd.Parameters.AddWithValue("@proto", settings.Protocol ?? "BinaryApi");
+        cmd.Parameters.AddWithValue("@port", settings.Port);
+        cmd.Parameters.AddWithValue("@user", settings.Username?.Trim() ?? "admin");
+        cmd.Parameters.AddWithValue("@pass", settings.Password ?? "");
+        cmd.Parameters.AddWithValue("@srv", settings.HotspotServer?.Trim() ?? "all");
+        cmd.Parameters.AddWithValue("@comp", settings.CodeComposition ?? "alphanumeric");
+        cmd.Parameters.AddWithValue("@len", settings.CodeLength);
+        cmd.Parameters.AddWithValue("@prefix", settings.CodePrefix ?? "");
+        cmd.Parameters.AddWithValue("@auth", settings.AuthMode ?? "username_only");
+        cmd.Parameters.AddWithValue("@durMode", settings.DurationMode ?? "usage");
+        cmd.Parameters.AddWithValue("@durHours", (double)settings.DurationHours);
+        cmd.Parameters.AddWithValue("@shared", settings.SharedUsers);
+        cmd.Parameters.AddWithValue("@timeout", settings.PosTimeoutSeconds);
+        cmd.Parameters.AddWithValue("@url", settings.LoginUrl?.Trim() ?? "");
+        cmd.Parameters.AddWithValue("@xml", settings.VoucherLayoutXml ?? "");
+
+        await cmd.ExecuteNonQueryAsync();
+        _cachedMikroTikSettings = null;
     }
 
     public Task<(int OrdersDeleted, int PaymentsDeleted, int SessionsDeleted)> PurgeDataOlderThanMonthsAsync(int months = 2) =>

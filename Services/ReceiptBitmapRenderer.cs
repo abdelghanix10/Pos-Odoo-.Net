@@ -77,7 +77,9 @@ public static partial class ReceiptBitmapRenderer
         bool openCashDrawerOnly,
         CompanyRecord? operatingCompany,
         bool printHeaderLogo,
-        int targetDotWidth)
+        int targetDotWidth,
+        bool includeWifiVoucher = false,
+        MikroTikSettingsRecord? mikrotikSettings = null)
     {
         if (openCashDrawerOnly)
             return (null, null);
@@ -119,6 +121,18 @@ public static partial class ReceiptBitmapRenderer
 
             if (!string.IsNullOrWhiteSpace(receiptXml))
             {
+                WifiVoucherData? sampleVoucher = null;
+                string? sampleVoucherXml = null;
+                if (includeWifiVoucher)
+                {
+                    sampleVoucher = new WifiVoucherData(
+                        "ABC123", 2.0m, "usage", 1,
+                        mikrotikSettings?.LoginUrl ?? "http://wifi.local/login", DateTime.Now);
+                    sampleVoucherXml = string.IsNullOrWhiteSpace(mikrotikSettings?.VoucherLayoutXml)
+                        ? MikroTikSettingsRecord.GetDefaultVoucherXml()
+                        : mikrotikSettings!.VoucherLayoutXml;
+                }
+
                 var ctx = new XmlRenderContext(
                     operatingCompany,
                     shopName,
@@ -131,9 +145,10 @@ public static partial class ReceiptBitmapRenderer
                     catById,
                     catByName,
                     isSaleDetails,
-                    isSecondReceipt);
+                    isSecondReceipt,
+                    sampleVoucher);
 
-                var (rendered, error) = TryRenderFromXml(receiptXml, ctx, targetDotWidth);
+                var (rendered, error) = TryRenderFromXml(receiptXml, ctx, targetDotWidth, sampleVoucherXml);
                 if (rendered.HasValue)
                 {
                     return (ToBitmapSource(rendered.Value), null);
@@ -185,7 +200,8 @@ public static partial class ReceiptBitmapRenderer
 
     public static RenderedReceiptBitmap RenderOrderReceipt(
         PosOrderRecord order, ReceiptDesignRecord? design, CompanyRecord? company,
-        string shopName, bool printHeaderLogo, int targetDotWidth)
+        string shopName, bool printHeaderLogo, int targetDotWidth,
+        WifiVoucherData? voucher = null, string? voucherXml = null)
     {
         return RunOnUiThread(() =>
         {
@@ -194,8 +210,8 @@ public static partial class ReceiptBitmapRenderer
             {
                 var ctx = new XmlRenderContext(
                     company, shopName, printHeaderLogo, currency, order,
-                    null, null, null, null, null, false, false);
-                var (xmlBmp, _) = TryRenderFromXml(design.ReceiptXml, ctx, targetDotWidth);
+                    null, null, null, null, null, false, false, voucher);
+                var (xmlBmp, _) = TryRenderFromXml(design.ReceiptXml, ctx, targetDotWidth, voucherXml);
                 if (xmlBmp.HasValue)
                     return xmlBmp.Value;
             }
@@ -363,6 +379,59 @@ public static partial class ReceiptBitmapRenderer
         });
     }
 
+    public static (BitmapSource? Image, string? ErrorMessage) RenderVoucherPreview(
+        MikroTikSettingsRecord settings, CompanyRecord? company, int targetDotWidth)
+    {
+        return RunOnUiThread<(BitmapSource?, string?)>(() =>
+        {
+            string code = MikroTikService.GenerateVoucherCode(settings);
+            var sampleVoucher = new WifiVoucherData(
+                code, settings.DurationHours, settings.DurationMode,
+                settings.SharedUsers, settings.LoginUrl, DateTime.Now);
+
+            string xml = string.IsNullOrWhiteSpace(settings.VoucherLayoutXml)
+                ? MikroTikSettingsRecord.GetDefaultVoucherXml()
+                : settings.VoucherLayoutXml;
+
+            var ctx = new XmlRenderContext(
+                company, company?.Name ?? "Point of Sale", false,
+                ResolveCurrencyLabel(company), null, null, null, null, null, null,
+                false, false, sampleVoucher);
+
+            var (bmp, err) = TryRenderFromXml(xml, ctx, targetDotWidth);
+            return bmp.HasValue ? (ToBitmapSource(bmp.Value), null) : (null, err ?? "Invalid voucher XML.");
+        });
+    }
+
+    public static RenderedReceiptBitmap RenderStandaloneVoucher(
+        WifiVoucherData voucher, MikroTikSettingsRecord settings, CompanyRecord? company,
+        string shopName, int targetDotWidth)
+    {
+        return RunOnUiThread(() =>
+        {
+            string xml = string.IsNullOrWhiteSpace(settings.VoucherLayoutXml)
+                ? MikroTikSettingsRecord.GetDefaultVoucherXml()
+                : settings.VoucherLayoutXml;
+
+            var ctx = new XmlRenderContext(
+                company, shopName, false, ResolveCurrencyLabel(company),
+                null, null, null, null, null, null, false, false, voucher);
+
+            var (xmlBmp, _) = TryRenderFromXml(xml, ctx, targetDotWidth);
+            if (xmlBmp.HasValue) return xmlBmp.Value;
+
+            var root = CreateRoot();
+            var stack = new StackPanel();
+            root.Child = stack;
+            stack.Children.Add(CenteredText("FREE WI-FI ACCESS", 14, FontWeights.Bold, UiFont));
+            stack.Children.Add(CenteredText(voucher.Code, 20, FontWeights.Bold, MonoFont));
+            stack.Children.Add(CenteredText($"Duration: {voucher.DurationDisplay} • Users: {voucher.SharedUsers}", 11.5, FontWeights.Normal, UiFont));
+            if (!string.IsNullOrWhiteSpace(voucher.LoginUrl))
+                stack.Children.Add(CenteredText($"Login: {voucher.LoginUrl}", 11, FontWeights.Normal, UiFont));
+            return Rasterize(root, targetDotWidth);
+        });
+    }
+
     // =========================================================================
     // XML RECEIPT TEMPLATE RENDERER (Shared by Live Preview & Printer Output)
     // =========================================================================
@@ -378,7 +447,8 @@ public static partial class ReceiptBitmapRenderer
         Dictionary<int, string>? ProductCategoryByOdooId,
         Dictionary<string, string>? ProductCategoryByName,
         bool IsSaleDetailsReport,
-        bool IsSecondReceipt);
+        bool IsSecondReceipt,
+        WifiVoucherData? Voucher = null);
 
     private sealed record XmlStyleState(
         double FontSize,
@@ -395,7 +465,8 @@ public static partial class ReceiptBitmapRenderer
     private static (RenderedReceiptBitmap? Bitmap, string? Error) TryRenderFromXml(
         string rawXml,
         XmlRenderContext ctx,
-        int targetDotWidth)
+        int targetDotWidth,
+        string? voucherXml = null)
     {
         try
         {
@@ -415,6 +486,18 @@ public static partial class ReceiptBitmapRenderer
 
             var baseStyle = XmlStyleState.Default(ctx.IsSaleDetailsReport ? MonoFont : UiFont);
             RenderChildrenIntoStack(doc.Root.Nodes(), stack, ctx, baseStyle, null, null);
+
+            // Append the Wi-Fi voucher section when a voucher is present and the main XML
+            // does not already render voucher.code itself.
+            if (ctx.Voucher != null && !string.IsNullOrWhiteSpace(voucherXml) &&
+                !cleaned.Contains("voucher.code", StringComparison.OrdinalIgnoreCase))
+            {
+                string cleanedVoucher = XmlDeclarationRegex().Replace(voucherXml.Trim(), string.Empty);
+                cleanedVoucher = VoidHtmlTagRegex().Replace(cleanedVoucher, "<$1$2/>");
+                var voucherDoc = XDocument.Parse($"<_root>{cleanedVoucher}</_root>", LoadOptions.PreserveWhitespace);
+                if (voucherDoc.Root != null)
+                    RenderChildrenIntoStack(voucherDoc.Root.Nodes(), stack, ctx, baseStyle, null, null);
+            }
 
             if (stack.Children.Count == 0)
             {
@@ -1185,6 +1268,13 @@ public static partial class ReceiptBitmapRenderer
             "session.state" => ctx.Session?.State ?? "closed",
             "session.total_sales" => (ctx.SessionOrders?.Sum(o => o.AmountTotal) ?? 0m).ToString("N2", CultureInfo.InvariantCulture),
             "session.report_date" => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            "voucher.code" => ctx.Voucher?.Code ?? "",
+            "voucher.duration" => ctx.Voucher?.DurationDisplay ?? "",
+            "voucher.hours" => ctx.Voucher?.HoursDisplay ?? "",
+            "voucher.mode" => ctx.Voucher?.DurationModeDisplay ?? "",
+            "voucher.shared_users" => ctx.Voucher?.SharedUsers.ToString() ?? "1",
+            "voucher.login_url" => ctx.Voucher?.LoginUrl ?? "",
+            "voucher.created_at" => ctx.Voucher?.CreatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "",
             _ => key
         };
     }

@@ -292,6 +292,8 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="{Binding OdooLayoutSpacerHeight}"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="20"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
                         <!-- Hide Opening Cash Control -->
@@ -606,6 +608,29 @@
                                 </StackPanel>
                             </Border>
                         </Grid>
+
+                        <!-- Row 14: Wi-Fi Voucher Generation + Print Wi-Fi Voucher Button -->
+                        <Grid Grid.Row="14" Grid.Column="0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <CheckBox Grid.Column="0" Style="{StaticResource OdooPurpleCheckBoxStyle}" IsChecked="{Binding IsWifiVoucherEnabled, Mode=TwoWay}"/>
+                            <Border Grid.Column="1" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="2,0,0,0" Padding="12,0,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Enable Wi-Fi Voucher on Orders" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
+                                    <TextBlock Text="Generate a MikroTik Wi-Fi voucher on each order (printed only if Receipt Design also enables it)" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Grid Grid.Row="14" Grid.Column="2">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <CheckBox Grid.Column="0" Style="{StaticResource OdooPurpleCheckBoxStyle}" IsChecked="{Binding IsPrintWifiVoucherButtonEnabled, Mode=TwoWay}"/>
+                            <Border Grid.Column="1" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="2,0,0,0" Padding="12,0,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Show Print Wi-Fi Voucher Button" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
+                                    <TextBlock Text="Display a button next to Print Last Receipt to print a Wi-Fi voucher only" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
                     </Grid>
                 </Border>
             </StackPanel>
@@ -693,10 +718,15 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- Open Cash Drawer Only -->
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,12" VerticalAlignment="Center">
-                        <CheckBox Style="{StaticResource OdooPurpleCheckBoxStyle}" IsChecked="{Binding DesignEditorOpenCashDrawerOnly, Mode=TwoWay}" Margin="0,0,8,0"/>
-                        <TextBlock Text="Open Cash Drawer Only? (Send kick-out pulse without printing XML)" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Row="2" Margin="0,0,0,12">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8" VerticalAlignment="Center">
+                            <CheckBox Style="{StaticResource OdooPurpleCheckBoxStyle}" IsChecked="{Binding DesignEditorOpenCashDrawerOnly, Mode=TwoWay}" Margin="0,0,8,0"/>
+                            <TextBlock Text="Open Cash Drawer Only? (Send kick-out pulse without printing XML)" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <CheckBox Style="{StaticResource OdooPurpleCheckBoxStyle}" IsChecked="{Binding DesignEditorIncludeWifiVoucher, Mode=TwoWay}" Margin="0,0,8,0"/>
+                            <TextBlock Text="Include Wi-Fi Voucher Code on Receipt" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </StackPanel>
 
                     <!-- XML Editor -->

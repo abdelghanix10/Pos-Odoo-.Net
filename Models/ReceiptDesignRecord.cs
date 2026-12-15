@@ -8,6 +8,7 @@ public class ReceiptDesignRecord : INotifyPropertyChanged
     private long _id;
     private string _name = string.Empty;
     private bool _openCashDrawerOnly;
+    private bool _includeWifiVoucher;
     private string _receiptXml = string.Empty;
     private long? _companyId;
     private string? _companyName;
@@ -47,6 +48,12 @@ public class ReceiptDesignRecord : INotifyPropertyChanged
                 OnPropertyChanged(nameof(DisplayName));
             }
         }
+    }
+
+    public bool IncludeWifiVoucher
+    {
+        get => _includeWifiVoucher;
+        set { if (_includeWifiVoucher != value) { _includeWifiVoucher = value; OnPropertyChanged(); } }
     }
 
     public string ReceiptXml

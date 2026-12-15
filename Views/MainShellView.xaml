@@ -547,6 +547,7 @@
                         <Button x:Name="TabPrinter" Style="{StaticResource OdooInactiveTabButtonStyle}" Content="Printer" Click="TabButton_Click" Tag="Printer"/>
                         <Button x:Name="TabBackup" Style="{StaticResource OdooInactiveTabButtonStyle}" Content="Backup" Click="TabButton_Click" Tag="Backup"/>
                         <Button x:Name="TabLanguage" Style="{StaticResource OdooInactiveTabButtonStyle}" Content="Language" Click="TabButton_Click" Tag="Language"/>
+                        <Button x:Name="TabMikroTik" Style="{StaticResource OdooInactiveTabButtonStyle}" Content="MikroTik" Click="TabButton_Click" Tag="MikroTik"/>
                     </StackPanel>
                 </Border>
 
@@ -1365,6 +1366,196 @@
 
                             <Button x:Name="SaveLanguageSettingsBtn" Style="{StaticResource PosPrimaryButton}" Width="180" Height="36" HorizontalAlignment="Left" Click="SaveLanguageSettingsBtn_Click" Content="Save Language Settings"/>
                         </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- TAB 6: MIKROTIK HOTSPOT & WI-FI VOUCHERS -->
+                    <ScrollViewer x:Name="MikroTikSettingsScrollViewer" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="20,16,20,24">
+                        <Grid MaxWidth="1040" HorizontalAlignment="Left">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.25*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="340"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- LEFT: MIKROTIK CONNECTION, VOUCHER POLICY & XML EDITOR -->
+                            <StackPanel Grid.Column="0">
+                                <!-- 1. Router Connection -->
+                                <Border Style="{StaticResource PosCardBorderStyle}" Padding="18,16" Margin="0,0,0,14">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,12">
+                                            <StackPanel>
+                                                <TextBlock Text="MikroTik RouterOS Connection" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
+                                                <TextBlock Text="Connect to your MikroTik Hotspot router to generate Wi-Fi vouchers per order." FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}"/>
+                                            </StackPanel>
+                                            <Border x:Name="MikroTikStatusBadge" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                    Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10,3">
+                                                <TextBlock x:Name="MikroTikStatusText" Text="Not Tested" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}"/>
+                                            </Border>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="Router IP / Host" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <Border Style="{StaticResource PosInputBorderStyle}" Height="34"><TextBox x:Name="MikroTikHostTextBox" Text="192.168.88.1" Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center"/></Border>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="API Protocol" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="MikroTikProtocolComboBox" Style="{StaticResource OdooFilterComboBoxStyle}" Height="34" SelectionChanged="MikroTikProtocolComboBox_SelectionChanged">
+                                                    <ComboBoxItem Content="Binary API (v6 &amp; v7)" Tag="BinaryApi" IsSelected="True"/>
+                                                    <ComboBoxItem Content="REST API (v7.1+)" Tag="RestApi"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="4">
+                                                <TextBlock Text="Port" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <Border Style="{StaticResource PosInputBorderStyle}" Height="34"><TextBox x:Name="MikroTikPortTextBox" Text="8728" Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center"/></Border>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="Username" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <Border Style="{StaticResource PosInputBorderStyle}" Height="34"><TextBox x:Name="MikroTikUsernameTextBox" Text="admin" Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center"/></Border>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="Password" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <Border Style="{StaticResource PosInputBorderStyle}" Height="34">
+                                                    <Grid>
+                                                        <PasswordBox x:Name="MikroTikPasswordMasked" PasswordChar="●" Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,24,0"/>
+                                                        <TextBox x:Name="MikroTikPasswordRevealed" Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center" Visibility="Collapsed" Margin="0,0,24,0"/>
+                                                        <Button Click="ToggleMikroTikPassword_Click" Width="22" Height="22" HorizontalAlignment="Right" VerticalAlignment="Center" Background="Transparent" BorderThickness="0" Cursor="Hand" Content="👁" FontSize="11"/>
+                                                    </Grid>
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="4">
+                                                <TextBlock Text="Hotspot Server" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <Border Style="{StaticResource PosInputBorderStyle}" Height="34"><TextBox x:Name="MikroTikHotspotServerTextBox" Text="all" Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center"/></Border>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Button x:Name="TestMikroTikConnectionBtn" Style="{StaticResource PosTealButton}" Height="34" HorizontalAlignment="Left" Click="TestMikroTikConnectionBtn_Click" Content="Test MikroTik Connection"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 2. Voucher Code & Hotspot Policy -->
+                                <Border Style="{StaticResource PosCardBorderStyle}" Padding="18,16" Margin="0,0,0,14">
+                                    <StackPanel>
+                                        <TextBlock Text="Wi-Fi Voucher Rules &amp; Duration" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}" Margin="0,0,0,12"/>
+
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="0.7*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="0.8*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="1.2*"/></Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="Code Composition" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="MikroTikCodeCompositionComboBox" Style="{StaticResource OdooFilterComboBoxStyle}" Height="34">
+                                                    <ComboBoxItem Content="Letters &amp; Numbers" Tag="alphanumeric" IsSelected="True"/>
+                                                    <ComboBoxItem Content="Numbers Only (0-9)" Tag="numbers"/>
+                                                    <ComboBoxItem Content="Letters Only (A-Z)" Tag="letters"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="Length" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <Border Style="{StaticResource PosInputBorderStyle}" Height="34"><TextBox x:Name="MikroTikCodeLengthTextBox" Text="6" Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center"/></Border>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="4">
+                                                <TextBlock Text="Prefix" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <Border Style="{StaticResource PosInputBorderStyle}" Height="34"><TextBox x:Name="MikroTikCodePrefixTextBox" Text="" Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center"/></Border>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="6">
+                                                <TextBlock Text="Auth Mode" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="MikroTikAuthModeComboBox" Style="{StaticResource OdooFilterComboBoxStyle}" Height="34">
+                                                    <ComboBoxItem Content="Voucher Code Only" Tag="username_only" IsSelected="True"/>
+                                                    <ComboBoxItem Content="User &amp; Pass = Code" Tag="username_and_password"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="0.9*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="0.9*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="Duration Mode" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="MikroTikDurationModeComboBox" Style="{StaticResource OdooFilterComboBoxStyle}" Height="34" SelectionChanged="MikroTikPreviewInput_Changed">
+                                                    <ComboBoxItem Content="Usage Hours (Active Time)" Tag="usage" IsSelected="True"/>
+                                                    <ComboBoxItem Content="Validity Hours (Wall Clock)" Tag="validity"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="Number of Hours" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <Border Style="{StaticResource PosInputBorderStyle}" Height="34"><TextBox x:Name="MikroTikDurationHoursTextBox" Text="2" Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center" TextChanged="MikroTikPreviewInput_Changed"/></Border>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="4">
+                                                <TextBlock Text="Shared Users" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <Border Style="{StaticResource PosInputBorderStyle}" Height="34"><TextBox x:Name="MikroTikSharedUsersTextBox" Text="1" Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center" TextChanged="MikroTikPreviewInput_Changed"/></Border>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="6">
+                                                <TextBlock Text="POS Timeout (sec)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                                <Border Style="{StaticResource PosInputBorderStyle}" Height="34"><TextBox x:Name="MikroTikPosTimeoutTextBox" Text="4" Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center"/></Border>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <StackPanel>
+                                            <TextBlock Text="Hotspot Login Website URL" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                            <Border Style="{StaticResource PosInputBorderStyle}" Height="34">
+                                                <TextBox x:Name="MikroTikLoginUrlTextBox" Text="http://wifi.local/login" Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center" TextChanged="MikroTikPreviewInput_Changed"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 3. Voucher Receipt Layout XML -->
+                                <Border Style="{StaticResource PosCardBorderStyle}" Padding="18,16" Margin="0,0,0,14">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,8">
+                                            <StackPanel>
+                                                <TextBlock Text="Receipt Voucher Section Design (XML)" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
+                                                <TextBlock Text="Placeholders: voucher.code, voucher.duration, voucher.shared_users, voucher.login_url" FontSize="11" Foreground="{StaticResource SecondaryTextBrush}"/>
+                                            </StackPanel>
+                                            <Button HorizontalAlignment="Right" Style="{StaticResource PosSecondaryButton}" Height="30" Padding="10,0" FontSize="12" Click="ResetMikroTikVoucherXmlBtn_Click" Content="Reset Default"/>
+                                        </Grid>
+
+                                        <Border Background="#0F172A" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="1" CornerRadius="8" Height="165">
+                                            <TextBox x:Name="MikroTikVoucherXmlTextBox"
+                                                     AcceptsReturn="True" AcceptsTab="True"
+                                                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                                     FontFamily="Consolas" FontSize="12"
+                                                     Background="Transparent" Foreground="#E2E8F0" CaretBrush="White"
+                                                     BorderThickness="0" Padding="10"
+                                                     TextChanged="MikroTikPreviewInput_Changed"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+
+                                <Button x:Name="SaveMikroTikSettingsBtn" Style="{StaticResource PosPrimaryButton}" Width="200" Height="38" HorizontalAlignment="Left" Click="SaveMikroTikSettingsBtn_Click" Content="Save MikroTik Settings"/>
+                            </StackPanel>
+
+                            <!-- RIGHT: LIVE VOUCHER RECEIPT PREVIEW -->
+                            <Border Grid.Column="2" Style="{StaticResource PosCardBorderStyle}" ClipToBounds="True" VerticalAlignment="Top">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+
+                                    <Border Grid.Row="0" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="0,0,0,1" Padding="14,10">
+                                        <Grid>
+                                            <TextBlock Text="Voucher Live Preview" FontSize="14" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                                            <Button HorizontalAlignment="Right" Style="{StaticResource PosSecondaryButton}" Height="26" Padding="8,0" FontSize="11" Click="RefreshMikroTikPreviewBtn_Click" Content="↻ Sample"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Grid.Row="1" x:Name="MikroTikVoucherPreviewErrorBanner" Background="{StaticResource DangerRedSoftBrush}" Padding="10,6" Visibility="Collapsed">
+                                        <TextBlock x:Name="MikroTikVoucherPreviewErrorText" FontSize="11.5" Foreground="{StaticResource DangerRedBrush}" TextWrapping="Wrap"/>
+                                    </Border>
+
+                                    <Border Grid.Row="2" Background="#EEF2F6" Padding="14,16" MinHeight="240">
+                                        <Border Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4" Padding="8,10" HorizontalAlignment="Center" VerticalAlignment="Top" Effect="{StaticResource PosSubtleShadow}">
+                                            <Image x:Name="MikroTikVoucherPreviewImage" Width="284" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        </Border>
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </Grid>
                     </ScrollViewer>
                 </Grid>
             </Grid>

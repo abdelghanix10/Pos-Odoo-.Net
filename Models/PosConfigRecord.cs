@@ -82,6 +82,8 @@ public class PosConfigRecord : INotifyPropertyChanged
     private string _posAppLayout = "odoo"; // "odoo" or "unicenta"
     private bool _isHideProductPriceEnabled = false;
     private bool _isToastNotificationsEnabled = true;
+    private bool _isWifiVoucherEnabled;
+    private bool _isPrintWifiVoucherButtonEnabled;
 
     public string SelectedPaymentMethodsCsv
     {
@@ -343,6 +345,20 @@ public class PosConfigRecord : INotifyPropertyChanged
     {
         get => _isToastNotificationsEnabled;
         set { if (_isToastNotificationsEnabled != value) { _isToastNotificationsEnabled = value; OnPropertyChanged(); } }
+    }
+
+    // Generate a MikroTik Wi-Fi voucher on each order (when enabled)
+    public bool IsWifiVoucherEnabled
+    {
+        get => _isWifiVoucherEnabled;
+        set { if (_isWifiVoucherEnabled != value) { _isWifiVoucherEnabled = value; OnPropertyChanged(); } }
+    }
+
+    // Show the standalone "Print Wi-Fi Voucher" button in the POS register
+    public bool IsPrintWifiVoucherButtonEnabled
+    {
+        get => _isPrintWifiVoucherButtonEnabled;
+        set { if (_isPrintWifiVoucherButtonEnabled != value) { _isPrintWifiVoucherButtonEnabled = value; OnPropertyChanged(); } }
     }
 
     public ObservableCollection<SparklineDataPoint> SparklinePoints { get; } = [];

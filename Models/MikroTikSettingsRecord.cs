@@ -43,6 +43,8 @@ public class MikroTikSettingsRecord : INotifyPropertyChanged
     private int _posTimeoutSeconds = 4;
     private string _loginUrl = "http://wifi.local/login";
     private string _voucherLayoutXml = GetDefaultVoucherXml();
+    private string _productFilterMode = "include"; // "include" or "exclude"
+    private string _selectedProductIdsCsv = string.Empty;
 
     public string Host
     {
@@ -140,6 +142,77 @@ public class MikroTikSettingsRecord : INotifyPropertyChanged
         set { if (_voucherLayoutXml != value) { _voucherLayoutXml = value ?? string.Empty; OnPropertyChanged(); } }
     }
 
+    public string ProductFilterMode
+    {
+        get => _productFilterMode;
+        set
+        {
+            string normalized = string.Equals(value, "exclude", StringComparison.OrdinalIgnoreCase)
+                ? "exclude"
+                : "include";
+            if (_productFilterMode != normalized)
+            {
+                _productFilterMode = normalized;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public string SelectedProductIdsCsv
+    {
+        get => _selectedProductIdsCsv;
+        set
+        {
+            string normalized = value ?? string.Empty;
+            if (_selectedProductIdsCsv != normalized)
+            {
+                _selectedProductIdsCsv = normalized;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(SelectedProductIdsSet));
+            }
+        }
+    }
+
+    public HashSet<int> SelectedProductIdsSet
+    {
+        get
+        {
+            var set = new HashSet<int>();
+            if (string.IsNullOrWhiteSpace(_selectedProductIdsCsv)) return set;
+            foreach (var part in _selectedProductIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (int.TryParse(part, out int id)) set.Add(id);
+            }
+            return set;
+        }
+    }
+
+    /// <summary>
+    /// Condition 3: Checks whether the order contains eligible products for a Wi-Fi voucher.
+    /// </summary>
+    public bool OrderQualifiesForWifiVoucher(IEnumerable<PosCartItem> cartItems)
+    {
+        var selectedIds = SelectedProductIdsSet;
+        if (string.Equals(ProductFilterMode, "exclude", StringComparison.OrdinalIgnoreCase))
+        {
+            return cartItems.Any(item =>
+            {
+                int key = item.ProductOdooId ?? (int)item.Product.Id;
+                return !selectedIds.Contains(key);
+            });
+        }
+
+        // "include" (Selected Products Only): at least one item in the cart must be selected
+        if (selectedIds.Count == 0)
+            return false;
+
+        return cartItems.Any(item =>
+        {
+            int key = item.ProductOdooId ?? (int)item.Product.Id;
+            return selectedIds.Contains(key);
+        });
+    }
+
     public static string GetDefaultVoucherXml() =>
         """
         <div class="pos-wifi-voucher" style="text-align:center; border-top:1.5px dashed #000; padding-top:8px; margin-top:8px;">
@@ -154,4 +227,29 @@ public class MikroTikSettingsRecord : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void OnPropertyChanged([CallerMemberName] string? propName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propName));
+}
+
+public class MikroTikSelectableProductItem : INotifyPropertyChanged
+{
+    private bool _isSelected;
+
+    public int ProductKey { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string CategoryName { get; set; } = string.Empty;
+    public string PriceDisplay { get; set; } = string.Empty;
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected != value)
+            {
+                _isSelected = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+            }
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 }

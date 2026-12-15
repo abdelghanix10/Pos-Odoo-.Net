@@ -735,6 +735,7 @@ public partial class MainShellView : UserControl
 
     private bool _isLoadingMikroTik;
     private bool _isMikroTikPassRevealed;
+    private readonly List<MikroTikSelectableProductItem> _mikroTikAllProductItems = [];
 
     private async Task LoadMikroTikSettingsAsync()
     {
@@ -760,6 +761,8 @@ public partial class MainShellView : UserControl
             MikroTikPosTimeoutTextBox.Text = s.PosTimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
             MikroTikLoginUrlTextBox.Text = s.LoginUrl;
             MikroTikVoucherXmlTextBox.Text = s.VoucherLayoutXml;
+            SelectComboItemByTag(MikroTikProductFilterModeComboBox, s.ProductFilterMode, "include");
+            await LoadMikroTikProductChecklistAsync(s.SelectedProductIdsSet);
         }
         finally
         {
@@ -793,7 +796,9 @@ public partial class MainShellView : UserControl
             SharedUsers = shared > 0 ? shared : 1,
             PosTimeoutSeconds = timeout > 0 ? timeout : 4,
             LoginUrl = MikroTikLoginUrlTextBox.Text.Trim(),
-            VoucherLayoutXml = MikroTikVoucherXmlTextBox.Text
+            VoucherLayoutXml = MikroTikVoucherXmlTextBox.Text,
+            ProductFilterMode = GetSelectedComboTag(MikroTikProductFilterModeComboBox, "include"),
+            SelectedProductIdsCsv = string.Join(",", _mikroTikAllProductItems.Where(i => i.IsSelected).Select(i => i.ProductKey))
         };
     }
 
@@ -832,6 +837,70 @@ public partial class MainShellView : UserControl
 
     private void ResetMikroTikVoucherXmlBtn_Click(object sender, RoutedEventArgs e) =>
         MikroTikVoucherXmlTextBox.Text = MikroTikSettingsRecord.GetDefaultVoucherXml();
+
+    private async Task LoadMikroTikProductChecklistAsync(HashSet<int> selectedIds)
+    {
+        var products = await SqliteDatabaseService.Instance.LoadAllProductsAsync();
+        _mikroTikAllProductItems.Clear();
+
+        foreach (var p in products.Where(x => x.AvailableInPos))
+        {
+            int key = p.OdooId ?? (int)p.Id;
+            var item = new MikroTikSelectableProductItem
+            {
+                ProductKey = key,
+                Name = p.Name,
+                CategoryName = string.IsNullOrWhiteSpace(p.PosCategoryName) ? "Uncategorized" : p.PosCategoryName!,
+                PriceDisplay = p.PriceDisplay,
+                IsSelected = selectedIds.Contains(key)
+            };
+            item.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(MikroTikSelectableProductItem.IsSelected))
+                    UpdateMikroTikSelectedProductsCount();
+            };
+            _mikroTikAllProductItems.Add(item);
+        }
+
+        FilterMikroTikProductChecklist();
+        UpdateMikroTikSelectedProductsCount();
+    }
+
+    private void FilterMikroTikProductChecklist()
+    {
+        string q = MikroTikProductSearchBox?.Text?.Trim() ?? string.Empty;
+        var filtered = string.IsNullOrWhiteSpace(q)
+            ? _mikroTikAllProductItems
+            : _mikroTikAllProductItems.Where(i =>
+                i.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                i.CategoryName.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        MikroTikProductsListBox.ItemsSource = filtered.ToList();
+    }
+
+    private void UpdateMikroTikSelectedProductsCount()
+    {
+        int count = _mikroTikAllProductItems.Count(i => i.IsSelected);
+        MikroTikSelectedProductsCountText.Text = $"{count} selected";
+    }
+
+    private void MikroTikProductSearchBox_TextChanged(object sender, TextChangedEventArgs e) =>
+        FilterMikroTikProductChecklist();
+
+    private void MikroTikSelectAllProducts_Click(object sender, RoutedEventArgs e)
+    {
+        if (MikroTikProductsListBox.ItemsSource is IEnumerable<MikroTikSelectableProductItem> visible)
+        {
+            foreach (var item in visible) item.IsSelected = true;
+        }
+        UpdateMikroTikSelectedProductsCount();
+    }
+
+    private void MikroTikClearAllProducts_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in _mikroTikAllProductItems) item.IsSelected = false;
+        UpdateMikroTikSelectedProductsCount();
+    }
 
     private async Task RefreshMikroTikVoucherPreviewAsync()
     {

@@ -778,6 +778,8 @@ public class SqliteDatabaseService
                 PosTimeoutSeconds INTEGER DEFAULT 4,
                 LoginUrl TEXT DEFAULT 'http://wifi.local/login',
                 VoucherLayoutXml TEXT DEFAULT '',
+                ProductFilterMode TEXT DEFAULT 'include',
+                SelectedProductIdsCsv TEXT DEFAULT '',
                 UpdatedAt TEXT DEFAULT CURRENT_TIMESTAMP
             );
             """;
@@ -884,7 +886,9 @@ public class SqliteDatabaseService
             "ALTER TABLE PosReceiptDesigns ADD COLUMN CompanyId INTEGER;",
             "ALTER TABLE PosReceiptDesigns ADD COLUMN IncludeWifiVoucher INTEGER DEFAULT 0;",
             "ALTER TABLE PosConfigs ADD COLUMN IsWifiVoucherEnabled INTEGER DEFAULT 0;",
-            "ALTER TABLE PosConfigs ADD COLUMN IsPrintWifiVoucherButtonEnabled INTEGER DEFAULT 0;"
+            "ALTER TABLE PosConfigs ADD COLUMN IsPrintWifiVoucherButtonEnabled INTEGER DEFAULT 0;",
+            "ALTER TABLE MikroTikSettings ADD COLUMN ProductFilterMode TEXT DEFAULT 'include';",
+            "ALTER TABLE MikroTikSettings ADD COLUMN SelectedProductIdsCsv TEXT DEFAULT '';"
         ];
 
         foreach (string sql in migrations)
@@ -5081,7 +5085,9 @@ public class SqliteDatabaseService
             SELECT Host, Protocol, Port, Username, Password, HotspotServer,
                    CodeComposition, CodeLength, CodePrefix, AuthMode,
                    DurationMode, DurationHours, SharedUsers, PosTimeoutSeconds,
-                   LoginUrl, VoucherLayoutXml
+                   LoginUrl, VoucherLayoutXml,
+                   COALESCE(ProductFilterMode, 'include'),
+                   COALESCE(SelectedProductIdsCsv, '')
             FROM MikroTikSettings WHERE Id = 1;
             """;
 
@@ -5105,6 +5111,8 @@ public class SqliteDatabaseService
             rec.LoginUrl = r.IsDBNull(14) ? "http://wifi.local/login" : r.GetString(14);
             string xml = r.IsDBNull(15) ? "" : r.GetString(15);
             rec.VoucherLayoutXml = string.IsNullOrWhiteSpace(xml) ? MikroTikSettingsRecord.GetDefaultVoucherXml() : xml;
+            rec.ProductFilterMode = r.IsDBNull(16) ? "include" : r.GetString(16);
+            rec.SelectedProductIdsCsv = r.IsDBNull(17) ? "" : r.GetString(17);
         }
 
         _cachedMikroTikSettings = rec;
@@ -5121,16 +5129,16 @@ public class SqliteDatabaseService
             INSERT INTO MikroTikSettings (Id, Host, Protocol, Port, Username, Password, HotspotServer,
                                           CodeComposition, CodeLength, CodePrefix, AuthMode,
                                           DurationMode, DurationHours, SharedUsers, PosTimeoutSeconds,
-                                          LoginUrl, VoucherLayoutXml, UpdatedAt)
+                                          LoginUrl, VoucherLayoutXml, ProductFilterMode, SelectedProductIdsCsv, UpdatedAt)
             VALUES (1, @host, @proto, @port, @user, @pass, @srv,
                     @comp, @len, @prefix, @auth,
                     @durMode, @durHours, @shared, @timeout,
-                    @url, @xml, CURRENT_TIMESTAMP)
+                    @url, @xml, @prodMode, @prodIds, CURRENT_TIMESTAMP)
             ON CONFLICT(Id) DO UPDATE SET
                 Host = @host, Protocol = @proto, Port = @port, Username = @user, Password = @pass, HotspotServer = @srv,
                 CodeComposition = @comp, CodeLength = @len, CodePrefix = @prefix, AuthMode = @auth,
                 DurationMode = @durMode, DurationHours = @durHours, SharedUsers = @shared, PosTimeoutSeconds = @timeout,
-                LoginUrl = @url, VoucherLayoutXml = @xml, UpdatedAt = CURRENT_TIMESTAMP;
+                LoginUrl = @url, VoucherLayoutXml = @xml, ProductFilterMode = @prodMode, SelectedProductIdsCsv = @prodIds, UpdatedAt = CURRENT_TIMESTAMP;
             """;
 
         cmd.Parameters.AddWithValue("@host", settings.Host?.Trim() ?? "192.168.88.1");
@@ -5149,6 +5157,8 @@ public class SqliteDatabaseService
         cmd.Parameters.AddWithValue("@timeout", settings.PosTimeoutSeconds);
         cmd.Parameters.AddWithValue("@url", settings.LoginUrl?.Trim() ?? "");
         cmd.Parameters.AddWithValue("@xml", settings.VoucherLayoutXml ?? "");
+        cmd.Parameters.AddWithValue("@prodMode", settings.ProductFilterMode ?? "include");
+        cmd.Parameters.AddWithValue("@prodIds", settings.SelectedProductIdsCsv ?? "");
 
         await cmd.ExecuteNonQueryAsync();
         _cachedMikroTikSettings = null;

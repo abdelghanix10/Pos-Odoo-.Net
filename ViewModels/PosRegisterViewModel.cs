@@ -3712,15 +3712,24 @@ public partial class PosRegisterViewModel : ViewModelBase
                 enqueueForOdooSync: true
             );
 
-            // Generate MikroTik Wi-Fi voucher within POS Timeout if enabled in POS Settings
-            if (CurrentConfig?.IsWifiVoucherEnabled == true)
+            // Enforce all 3 conditions before calling MikroTik:
+            // 1. Enabled in POS Settings
+            // 2. Enabled in Receipt Design
+            // 3. Order contains an eligible product configured in MikroTik Settings
+            if (CurrentConfig?.IsWifiVoucherEnabled == true && HasAnyReceiptDesignWithWifiVoucher())
             {
                 try
                 {
                     var mkSettings = await SqliteDatabaseService.Instance.GetMikroTikSettingsAsync();
-                    order.WifiVoucher = await MikroTikService.Instance.GenerateVoucherWithTimeoutAsync(mkSettings);
+                    if (mkSettings.OrderQualifiesForWifiVoucher(CurrentOrder.CartItems))
+                    {
+                        order.WifiVoucher = await MikroTikService.Instance.GenerateVoucherWithTimeoutAsync(mkSettings);
+                    }
                 }
-                catch { order.WifiVoucher = null; }
+                catch
+                {
+                    order.WifiVoucher = null;
+                }
             }
 
             order.Lines.Clear();
@@ -3846,6 +3855,18 @@ public partial class PosRegisterViewModel : ViewModelBase
     public void CloseReceiptPreviewModal()
     {
         IsReceiptPreviewModalOpen = false;
+    }
+
+    private bool HasAnyReceiptDesignWithWifiVoucher()
+    {
+        if (CurrentConfig == null) return false;
+
+        bool CheckDesign(long? id) =>
+            id.HasValue && _allReceiptDesigns.Any(d => d.Id == id.Value && d.IncludeWifiVoucher);
+
+        return (CurrentConfig.IsCustomOrderReceiptsEnabled && CheckDesign(CurrentConfig.CustomOrderReceiptDesignId)) ||
+               (CurrentConfig.IsPrintButtonEnabled && CheckDesign(CurrentConfig.PrintButtonReceiptDesignId)) ||
+               (CurrentConfig.IsPrintLastReceiptEnabled && CheckDesign(CurrentConfig.LastReceiptDesignId));
     }
 
     private static CompanyRecord? ResolveReceiptCompany(

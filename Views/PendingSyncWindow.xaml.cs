@@ -206,6 +206,20 @@ public partial class PendingSyncWindow : Window
                     }
                     break;
                 }
+                case "WASTAGE_STOCK":
+                {
+                    opTitle = "Remaining Stock";
+                    bgHex = "#E6F4F5";
+                    fgHex = "#017E84";
+                    var p = JsonSerializer.Deserialize<WastageStockSyncPayload>(rec.PayloadJson);
+                    if (p != null)
+                    {
+                        if (!string.IsNullOrWhiteSpace(p.PosConfigName)) shopName = p.PosConfigName;
+                        primary = $"{p.Lines.Count} product(s) inventory count";
+                        secondary = string.Join(", ", p.Lines.Select(l => $"{l.ProductName} (Rem: {l.RemainingQty:0.##})"));
+                    }
+                    break;
+                }
             }
         }
         catch { }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using System.Windows.Media.Imaging;
 using Microsoft.Data.Sqlite;
 
 namespace OdooPosLogin;
@@ -713,6 +714,11 @@ public class SqliteDatabaseService
                 NumbersFirstOrProducts TEXT DEFAULT 'products',
                 IsHideProductPriceEnabled INTEGER DEFAULT 0,
                 IsShowCashChangeEnabled INTEGER DEFAULT 1,
+                IsWastageStockEnabled INTEGER DEFAULT 0,
+                IsWastageRestrictProductsEnabled INTEGER DEFAULT 0,
+                WastageProductIdsCsv TEXT DEFAULT '',
+                IsWastagePrintReceiptEnabled INTEGER DEFAULT 1,
+                WastageReceiptDesignId INTEGER,
                 UpdatedAt TEXT DEFAULT CURRENT_TIMESTAMP
             );
 
@@ -782,6 +788,64 @@ public class SqliteDatabaseService
                 SelectedProductIdsCsv TEXT DEFAULT '',
                 UpdatedAt TEXT DEFAULT CURRENT_TIMESTAMP
             );
+
+            CREATE TABLE IF NOT EXISTS PosWastageReports (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                Uuid TEXT NOT NULL,
+                PosConfigOdooId INTEGER,
+                PosConfigName TEXT,
+                SessionOdooId INTEGER,
+                SessionName TEXT,
+                UserId INTEGER,
+                CashierName TEXT,
+                Notes TEXT,
+                CreatedAt TEXT NOT NULL,
+                IsSynced INTEGER DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS PosWastageLines (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ReportId INTEGER NOT NULL,
+                ProductLocalId INTEGER,
+                ProductOdooId INTEGER,
+                ProductName TEXT NOT NULL,
+                PreviousQty REAL DEFAULT 0.0,
+                WastageQty REAL DEFAULT 0.0,
+                RemainingQty REAL DEFAULT 0.0
+            );
+
+            CREATE TABLE IF NOT EXISTS LocalProductStocks (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ProductLocalId INTEGER NOT NULL UNIQUE,
+                ProductOdooId INTEGER,
+                ProductName TEXT NOT NULL,
+                CurrentStock REAL DEFAULT 0.0,
+                UomName TEXT DEFAULT 'Units',
+                PosConfigName TEXT DEFAULT '',
+                CashierName TEXT DEFAULT '',
+                UpdatedAt TEXT NOT NULL,
+                IsSynced INTEGER DEFAULT 0
+            );
+
+            CREATE INDEX IF NOT EXISTS IX_LocalProductStocks_UpdatedAt
+                ON LocalProductStocks(UpdatedAt DESC);
+
+            CREATE TABLE IF NOT EXISTS InventoryMovesHistory (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                OdooId INTEGER UNIQUE,
+                MoveDate TEXT,
+                Reference TEXT,
+                ProductId INTEGER,
+                ProductName TEXT,
+                FromLocation TEXT,
+                ToLocation TEXT,
+                Quantity REAL DEFAULT 0.0,
+                UomName TEXT DEFAULT 'Units',
+                State TEXT DEFAULT 'done'
+            );
+
+            CREATE INDEX IF NOT EXISTS IX_InventoryMovesHistory_MoveDate
+                ON InventoryMovesHistory(MoveDate DESC);
             """;
         command.ExecuteNonQuery();
 
@@ -888,7 +952,12 @@ public class SqliteDatabaseService
             "ALTER TABLE PosConfigs ADD COLUMN IsWifiVoucherEnabled INTEGER DEFAULT 0;",
             "ALTER TABLE PosConfigs ADD COLUMN IsPrintWifiVoucherButtonEnabled INTEGER DEFAULT 0;",
             "ALTER TABLE MikroTikSettings ADD COLUMN ProductFilterMode TEXT DEFAULT 'include';",
-            "ALTER TABLE MikroTikSettings ADD COLUMN SelectedProductIdsCsv TEXT DEFAULT '';"
+            "ALTER TABLE MikroTikSettings ADD COLUMN SelectedProductIdsCsv TEXT DEFAULT '';",
+            "ALTER TABLE PosConfigs ADD COLUMN IsWastageStockEnabled INTEGER DEFAULT 0;",
+            "ALTER TABLE PosConfigs ADD COLUMN IsWastageRestrictProductsEnabled INTEGER DEFAULT 0;",
+            "ALTER TABLE PosConfigs ADD COLUMN WastageProductIdsCsv TEXT DEFAULT '';",
+            "ALTER TABLE PosConfigs ADD COLUMN IsWastagePrintReceiptEnabled INTEGER DEFAULT 1;",
+            "ALTER TABLE PosConfigs ADD COLUMN WastageReceiptDesignId INTEGER;"
         ];
 
         foreach (string sql in migrations)
@@ -943,6 +1012,7 @@ public class SqliteDatabaseService
         EnsureDesignSeeded(ReceiptTemplateService.CafeReceiptName, ReceiptTemplateService.GetCafeDefaultXml());
         EnsureDesignSeeded(ReceiptTemplateService.SaleDetailsReportName, ReceiptTemplateService.GetSaleDetailsReportDefaultXml());
         EnsureDesignSeeded(ReceiptTemplateService.SecondReceiptName, ReceiptTemplateService.GetSecondReceiptDefaultXml());
+        EnsureDesignSeeded(ReceiptTemplateService.RemainingStockReceiptName, ReceiptTemplateService.GetRemainingStockDefaultXml());
 
         try
         {
@@ -2554,9 +2624,12 @@ public class SqliteDatabaseService
                    COALESCE(p.IsSalesTaxIncluded, 0),
                    COALESCE(p.PosSequence, 0),
                    COALESCE(p.DisplayOrder, 0),
-                   COALESCE(p.HasCustomOrder, 0)
+                   COALESCE(p.HasCustomOrder, 0),
+                   ls.CurrentStock,
+                   ls.UpdatedAt
             FROM Products p
             LEFT JOIN PosCategories c ON p.PosCategoryId = c.OdooId
+            LEFT JOIN LocalProductStocks ls ON p.Id = ls.ProductLocalId
             ORDER BY CASE WHEN COALESCE(p.HasCustomOrder, 0) = 1 THEN p.DisplayOrder ELSE p.PosSequence END ASC,
                      p.DisplayOrder ASC, p.Name ASC, COALESCE(p.OdooId, p.Id) ASC;
             """;
@@ -2598,7 +2671,11 @@ public class SqliteDatabaseService
                 IsSalesTaxIncluded = !reader.IsDBNull(29) && reader.GetInt32(29) != 0,
                 PosSequence = reader.IsDBNull(30) ? 0 : reader.GetInt32(30),
                 DisplayOrder = reader.IsDBNull(31) ? 0 : reader.GetInt32(31),
-                HasCustomOrder = !reader.IsDBNull(32) && reader.GetInt32(32) != 0
+                HasCustomOrder = !reader.IsDBNull(32) && reader.GetInt32(32) != 0,
+                LocalStockQty = reader.IsDBNull(33) ? null : Convert.ToDecimal(reader.GetDouble(33)),
+                LocalStockUpdatedAt = reader.IsDBNull(34)
+                    ? null
+                    : (DateTime.TryParse(reader.GetString(34), CultureInfo.InvariantCulture, DateTimeStyles.None, out var localStockDt) ? localStockDt : null)
             });
         }
 
@@ -2724,6 +2801,14 @@ public class SqliteDatabaseService
             delCmd.Parameters.AddWithValue("@id", delId);
             await delCmd.ExecuteNonQueryAsync();
             deleted++;
+        }
+
+        // Drop local stock snapshots whose product no longer exists in Odoo.
+        await using (var cleanStocksCmd = connection.CreateCommand())
+        {
+            cleanStocksCmd.Transaction = transaction;
+            cleanStocksCmd.CommandText = "DELETE FROM LocalProductStocks WHERE ProductLocalId NOT IN (SELECT Id FROM Products);";
+            await cleanStocksCmd.ExecuteNonQueryAsync();
         }
 
         await transaction.CommitAsync();
@@ -4401,7 +4486,12 @@ public class SqliteDatabaseService
                    COALESCE(c.PosAppLayout, 'odoo'),
                    COALESCE(c.IsToastNotificationsEnabled, 1),
                    COALESCE(c.IsWifiVoucherEnabled, 0),
-                   COALESCE(c.IsPrintWifiVoucherButtonEnabled, 0)
+                   COALESCE(c.IsPrintWifiVoucherButtonEnabled, 0),
+                   COALESCE(c.IsWastageStockEnabled, 0),
+                   COALESCE(c.IsWastageRestrictProductsEnabled, 0),
+                   COALESCE(c.WastageProductIdsCsv, ''),
+                   COALESCE(c.IsWastagePrintReceiptEnabled, 1),
+                   c.WastageReceiptDesignId
             FROM PosConfigs c
             LEFT JOIN Users u ON c.ActiveUserId = u.OdooId
             ORDER BY COALESCE(c.OdooId, c.Id) ASC;
@@ -4454,7 +4544,12 @@ public class SqliteDatabaseService
                 PosAppLayout = reader.IsDBNull(39) ? "odoo" : reader.GetString(39),
                 IsToastNotificationsEnabled = reader.IsDBNull(40) || reader.GetInt32(40) != 0,
                 IsWifiVoucherEnabled = !reader.IsDBNull(41) && reader.GetInt32(41) != 0,
-                IsPrintWifiVoucherButtonEnabled = !reader.IsDBNull(42) && reader.GetInt32(42) != 0
+                IsPrintWifiVoucherButtonEnabled = !reader.IsDBNull(42) && reader.GetInt32(42) != 0,
+                IsWastageStockEnabled = !reader.IsDBNull(43) && reader.GetInt32(43) != 0,
+                IsWastageRestrictProductsEnabled = !reader.IsDBNull(44) && reader.GetInt32(44) != 0,
+                WastageProductIdsCsv = reader.IsDBNull(45) ? "" : reader.GetString(45),
+                IsWastagePrintReceiptEnabled = reader.IsDBNull(46) || reader.GetInt32(46) != 0,
+                WastageReceiptDesignId = reader.IsDBNull(47) ? null : reader.GetInt64(47)
             });
         }
 
@@ -4671,6 +4766,11 @@ public class SqliteDatabaseService
                 IsToastNotificationsEnabled = @toastNotificationsEnabled,
                 IsWifiVoucherEnabled = @wifiVoucherEnabled,
                 IsPrintWifiVoucherButtonEnabled = @printWifiBtnEnabled,
+                IsWastageStockEnabled = @wastageEnabled,
+                IsWastageRestrictProductsEnabled = @wastageRestrict,
+                WastageProductIdsCsv = @wastageProdIds,
+                IsWastagePrintReceiptEnabled = @wastagePrintReceipt,
+                WastageReceiptDesignId = @wastageReceiptDesignId,
                 PosAppLayout = @posAppLayout,
                 UpdatedAt = CURRENT_TIMESTAMP
             WHERE Id = @id OR OdooId = @odooId;
@@ -4698,6 +4798,11 @@ public class SqliteDatabaseService
         cmd.Parameters.AddWithValue("@toastNotificationsEnabled", config.IsToastNotificationsEnabled ? 1 : 0);
         cmd.Parameters.AddWithValue("@wifiVoucherEnabled", config.IsWifiVoucherEnabled ? 1 : 0);
         cmd.Parameters.AddWithValue("@printWifiBtnEnabled", config.IsPrintWifiVoucherButtonEnabled ? 1 : 0);
+        cmd.Parameters.AddWithValue("@wastageEnabled", config.IsWastageStockEnabled ? 1 : 0);
+        cmd.Parameters.AddWithValue("@wastageRestrict", config.IsWastageRestrictProductsEnabled ? 1 : 0);
+        cmd.Parameters.AddWithValue("@wastageProdIds", config.WastageProductIdsCsv ?? "");
+        cmd.Parameters.AddWithValue("@wastagePrintReceipt", config.IsWastagePrintReceiptEnabled ? 1 : 0);
+        cmd.Parameters.AddWithValue("@wastageReceiptDesignId", (object?)config.WastageReceiptDesignId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@posAppLayout", config.PosAppLayout ?? "odoo");
         cmd.Parameters.AddWithValue("@id", config.Id);
         cmd.Parameters.AddWithValue("@odooId", config.OdooId);
@@ -5162,6 +5267,302 @@ public class SqliteDatabaseService
 
         await cmd.ExecuteNonQueryAsync();
         _cachedMikroTikSettings = null;
+    }
+
+    public async Task<long> SaveWastageStockReportAsync(
+        int configOdooId,
+        string posConfigName,
+        int? sessionOdooId,
+        string sessionName,
+        int? userId,
+        string cashierName,
+        string notes,
+        List<PosWastageLineItem> lines)
+    {
+        string uuid = Guid.NewGuid().ToString();
+        DateTime now = DateTime.Now;
+        string nowStr = now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
+
+        long reportId;
+        await using (var repCmd = connection.CreateCommand())
+        {
+            repCmd.Transaction = transaction;
+            repCmd.CommandText = """
+                INSERT INTO PosWastageReports (Uuid, PosConfigOdooId, PosConfigName, SessionOdooId, SessionName, UserId, CashierName, Notes, CreatedAt, IsSynced)
+                VALUES (@uuid, @cfgId, @cfgName, @sessId, @sessName, @userId, @cashier, @notes, @now, 0);
+                SELECT last_insert_rowid();
+                """;
+            repCmd.Parameters.AddWithValue("@uuid", uuid);
+            repCmd.Parameters.AddWithValue("@cfgId", configOdooId);
+            repCmd.Parameters.AddWithValue("@cfgName", posConfigName ?? "");
+            repCmd.Parameters.AddWithValue("@sessId", (object?)sessionOdooId ?? DBNull.Value);
+            repCmd.Parameters.AddWithValue("@sessName", sessionName ?? "");
+            repCmd.Parameters.AddWithValue("@userId", (object?)userId ?? DBNull.Value);
+            repCmd.Parameters.AddWithValue("@cashier", cashierName ?? "");
+            repCmd.Parameters.AddWithValue("@notes", notes ?? "");
+            repCmd.Parameters.AddWithValue("@now", nowStr);
+            reportId = Convert.ToInt64(await repCmd.ExecuteScalarAsync() ?? 0L);
+        }
+
+        var syncLines = new List<WastageLineSyncPayload>(lines.Count);
+        foreach (var line in lines)
+        {
+            await using (var lineCmd = connection.CreateCommand())
+            {
+                lineCmd.Transaction = transaction;
+                lineCmd.CommandText = """
+                    INSERT INTO PosWastageLines (ReportId, ProductLocalId, ProductOdooId, ProductName, PreviousQty, WastageQty, RemainingQty)
+                    VALUES (@repId, @localId, @odooId, @name, @prev, @waste, @rem);
+                    """;
+                lineCmd.Parameters.AddWithValue("@repId", reportId);
+                lineCmd.Parameters.AddWithValue("@localId", line.ProductLocalId);
+                lineCmd.Parameters.AddWithValue("@odooId", (object?)line.ProductOdooId ?? DBNull.Value);
+                lineCmd.Parameters.AddWithValue("@name", line.ProductName);
+                lineCmd.Parameters.AddWithValue("@prev", (double)line.PreviousQty);
+                lineCmd.Parameters.AddWithValue("@waste", (double)line.WastageQty);
+                lineCmd.Parameters.AddWithValue("@rem", (double)line.RemainingQty);
+                await lineCmd.ExecuteNonQueryAsync();
+            }
+
+            // Store the counted stock locally with an exact timestamp
+            await using (var updLocalStock = connection.CreateCommand())
+            {
+                updLocalStock.Transaction = transaction;
+                updLocalStock.CommandText = """
+                    INSERT INTO LocalProductStocks
+                        (ProductLocalId, ProductOdooId, ProductName, CurrentStock, UomName, PosConfigName, CashierName, UpdatedAt, IsSynced)
+                    VALUES
+                        (@localId, @odooId, @name, @rem, @uom, @cfgName, @cashier, @now, 0)
+                    ON CONFLICT(ProductLocalId) DO UPDATE SET
+                        ProductOdooId = COALESCE(@odooId, LocalProductStocks.ProductOdooId),
+                        ProductName = @name,
+                        CurrentStock = @rem,
+                        UomName = @uom,
+                        PosConfigName = @cfgName,
+                        CashierName = @cashier,
+                        UpdatedAt = @now,
+                        IsSynced = 0;
+                    """;
+                updLocalStock.Parameters.AddWithValue("@localId", line.ProductLocalId);
+                updLocalStock.Parameters.AddWithValue("@odooId", (object?)line.ProductOdooId ?? DBNull.Value);
+                updLocalStock.Parameters.AddWithValue("@name", line.ProductName);
+                updLocalStock.Parameters.AddWithValue("@rem", (double)line.RemainingQty);
+                updLocalStock.Parameters.AddWithValue("@uom", line.UomName);
+                updLocalStock.Parameters.AddWithValue("@cfgName", posConfigName ?? "");
+                updLocalStock.Parameters.AddWithValue("@cashier", cashierName ?? "");
+                updLocalStock.Parameters.AddWithValue("@now", nowStr);
+                await updLocalStock.ExecuteNonQueryAsync();
+            }
+
+            line.Product.LocalStockQty = line.RemainingQty;
+            line.Product.LocalStockUpdatedAt = now;
+
+            // Update local product remaining quantity immediately
+            await using (var updProd = connection.CreateCommand())
+            {
+                updProd.Transaction = transaction;
+                updProd.CommandText = """
+                    UPDATE Products
+                    SET QtyAvailable = @rem, UpdatedAt = CURRENT_TIMESTAMP
+                    WHERE Id = @localId OR (@odooId IS NOT NULL AND OdooId = @odooId);
+                    """;
+                updProd.Parameters.AddWithValue("@rem", (double)line.RemainingQty);
+                updProd.Parameters.AddWithValue("@localId", line.ProductLocalId);
+                updProd.Parameters.AddWithValue("@odooId", (object?)line.ProductOdooId ?? DBNull.Value);
+                await updProd.ExecuteNonQueryAsync();
+            }
+
+            line.Product.QtyAvailable = line.RemainingQty;
+            syncLines.Add(new WastageLineSyncPayload(
+                line.ProductOdooId, line.ProductLocalId, line.ProductName,
+                line.PreviousQty, line.WastageQty, line.RemainingQty));
+        }
+
+        var payload = new WastageStockSyncPayload(
+            uuid, reportId, configOdooId, posConfigName ?? "",
+            sessionOdooId, sessionName ?? "", userId, cashierName ?? "",
+            now, notes ?? "", syncLines);
+
+        await EnqueueSyncItemInternalAsync(
+            connection, transaction, "WASTAGE_STOCK", uuid,
+            reportId, configOdooId, sessionOdooId, JsonSerializer.Serialize(payload));
+
+        await transaction.CommitAsync();
+        _cachedProducts = null;
+        return reportId;
+    }
+
+    public async Task MarkWastageReportSyncedAsync(long reportId)
+    {
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            UPDATE PosWastageReports SET IsSynced = 1 WHERE Id = @id;
+            UPDATE LocalProductStocks
+            SET IsSynced = 1
+            WHERE ProductLocalId IN (SELECT ProductLocalId FROM PosWastageLines WHERE ReportId = @id);
+            """;
+        cmd.Parameters.AddWithValue("@id", reportId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    // =========================================================================
+    // 16. INVENTORY TRACKING (LOCAL STOCK LEVELS + ODOO MOVES HISTORY)
+    // =========================================================================
+    public async Task<List<LocalProductStockRecord>> LoadLocalProductStocksAsync()
+    {
+        var list = new List<LocalProductStockRecord>();
+        var products = await LoadAllProductsAsync();
+        var prodImageById = products
+            .GroupBy(p => p.Id)
+            .ToDictionary(g => g.Key, g => g.First().ImageBitmap);
+        var prodImageByOdooId = products
+            .Where(p => p.OdooId.HasValue)
+            .GroupBy(p => p.OdooId!.Value)
+            .ToDictionary(g => g.Key, g => g.First().ImageBitmap);
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT Id, ProductLocalId, ProductOdooId, ProductName, CurrentStock, UomName,
+                   PosConfigName, CashierName, UpdatedAt, IsSynced
+            FROM LocalProductStocks
+            ORDER BY UpdatedAt DESC;
+            """;
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            long localId = r.GetInt64(1);
+            int? odooId = r.IsDBNull(2) ? null : r.GetInt32(2);
+            BitmapSource? img = prodImageById.GetValueOrDefault(localId);
+            if (img == null && odooId.HasValue)
+                img = prodImageByOdooId.GetValueOrDefault(odooId.Value);
+
+            list.Add(new LocalProductStockRecord
+            {
+                Id = r.GetInt64(0),
+                ProductLocalId = localId,
+                ProductOdooId = odooId,
+                ProductName = r.IsDBNull(3) ? "" : r.GetString(3),
+                CurrentStock = Convert.ToDecimal(r.GetDouble(4)),
+                UomName = r.IsDBNull(5) ? "Units" : r.GetString(5),
+                PosConfigName = r.IsDBNull(6) ? "" : r.GetString(6),
+                CashierName = r.IsDBNull(7) ? "" : r.GetString(7),
+                UpdatedAt = DateTime.TryParse(r.GetString(8), CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt) ? dt : DateTime.Now,
+                IsSynced = !r.IsDBNull(9) && r.GetInt32(9) != 0,
+                ImageBitmap = img
+            });
+        }
+        return list;
+    }
+
+    private static string NormalizeProductName(string name)
+    {
+        string trimmed = (name ?? string.Empty).Trim();
+        // Odoo often prefixes display names with the internal reference: "[CODE] Product Name"
+        if (trimmed.StartsWith('['))
+        {
+            int close = trimmed.IndexOf(']');
+            if (close > 0 && close + 1 < trimmed.Length)
+                trimmed = trimmed[(close + 1)..].Trim();
+        }
+        return trimmed;
+    }
+
+    public async Task<List<InventoryMoveHistoryRecord>> LoadInventoryMovesHistoryAsync()
+    {
+        var list = new List<InventoryMoveHistoryRecord>();
+        var products = await LoadAllProductsAsync();
+        var prodImageByName = products
+            .GroupBy(p => NormalizeProductName(p.Name), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().ImageBitmap, StringComparer.OrdinalIgnoreCase);
+        var prodImageByOdooId = products
+            .Where(p => p.OdooId.HasValue)
+            .GroupBy(p => p.OdooId!.Value)
+            .ToDictionary(g => g.Key, g => g.First().ImageBitmap);
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT Id, OdooId, MoveDate, Reference, ProductId, ProductName,
+                   FromLocation, ToLocation, Quantity, UomName, State
+            FROM InventoryMovesHistory
+            ORDER BY MoveDate DESC, COALESCE(OdooId, Id) DESC
+            LIMIT 300;
+            """;
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            string pName = r.IsDBNull(5) ? "" : r.GetString(5);
+            int? pOdooId = r.IsDBNull(4) ? null : r.GetInt32(4);
+            BitmapSource? img = pOdooId.HasValue ? prodImageByOdooId.GetValueOrDefault(pOdooId.Value) : null;
+            if (img == null && !string.IsNullOrWhiteSpace(pName))
+                img = prodImageByName.GetValueOrDefault(NormalizeProductName(pName));
+
+            list.Add(new InventoryMoveHistoryRecord
+            {
+                Id = r.GetInt64(0),
+                OdooId = r.IsDBNull(1) ? null : r.GetInt32(1),
+                MoveDate = r.IsDBNull(2) ? null : (DateTime.TryParse(r.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.None, out var mdt) ? mdt : null),
+                Reference = r.IsDBNull(3) ? "" : r.GetString(3),
+                ProductOdooId = pOdooId,
+                ProductName = pName,
+                FromLocation = r.IsDBNull(6) ? "" : r.GetString(6),
+                ToLocation = r.IsDBNull(7) ? "" : r.GetString(7),
+                Quantity = r.IsDBNull(8) ? 0m : Convert.ToDecimal(r.GetDouble(8)),
+                UomName = r.IsDBNull(9) ? "Units" : r.GetString(9),
+                State = r.IsDBNull(10) ? "done" : r.GetString(10),
+                ImageBitmap = img
+            });
+        }
+        return list;
+    }
+
+    public async Task UpsertInventoryMovesHistoryAsync(List<InventoryMoveHistoryRecord> moves)
+    {
+        if (moves.Count == 0) return;
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
+
+        foreach (var m in moves)
+        {
+            if (!m.OdooId.HasValue) continue;
+            await using var cmd = connection.CreateCommand();
+            cmd.Transaction = transaction;
+            cmd.CommandText = """
+                INSERT INTO InventoryMovesHistory
+                    (OdooId, MoveDate, Reference, ProductId, ProductName, FromLocation, ToLocation, Quantity, UomName, State)
+                VALUES
+                    (@odooId, @date, @ref, @pid, @pname, @from, @to, @qty, @uom, @state)
+                ON CONFLICT(OdooId) DO UPDATE SET
+                    MoveDate = @date, Reference = @ref, ProductId = @pid, ProductName = @pname,
+                    FromLocation = @from, ToLocation = @to, Quantity = @qty, UomName = @uom, State = @state;
+                """;
+            cmd.Parameters.AddWithValue("@odooId", m.OdooId.Value);
+            cmd.Parameters.AddWithValue("@date", m.MoveDate.HasValue
+                ? m.MoveDate.Value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                : DBNull.Value);
+            cmd.Parameters.AddWithValue("@ref", m.Reference ?? "");
+            cmd.Parameters.AddWithValue("@pid", (object?)m.ProductOdooId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@pname", m.ProductName ?? "");
+            cmd.Parameters.AddWithValue("@from", m.FromLocation ?? "");
+            cmd.Parameters.AddWithValue("@to", m.ToLocation ?? "");
+            cmd.Parameters.AddWithValue("@qty", (double)m.Quantity);
+            cmd.Parameters.AddWithValue("@uom", m.UomName ?? "Units");
+            cmd.Parameters.AddWithValue("@state", m.State ?? "done");
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await transaction.CommitAsync();
     }
 
     public Task<(int OrdersDeleted, int PaymentsDeleted, int SessionsDeleted)> PurgeDataOlderThanMonthsAsync(int months = 2) =>

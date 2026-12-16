@@ -11,6 +11,41 @@ public static class ReceiptTemplateService
     public const string CafeReceiptName = "Cafe Receipt";
     public const string SaleDetailsReportName = "Sales Details Report";
     public const string SecondReceiptName = "Second Receipt";
+    public const string RemainingStockReceiptName = "Remaining Stock Receipt";
+
+    public static string GetRemainingStockDefaultXml() =>
+        """
+        <div class="pos-receipt">
+            <div style="text-align:center; border-bottom:1.5px solid #000; padding-bottom:5px; margin-bottom:6px;">
+                <div style="font-size:15px; font-weight:bold;"><t t-esc="company.name"/></div>
+                <div style="font-size:13px; font-weight:bold; margin-top:2px;">REMAINING STOCK COUNT</div>
+            </div>
+            <div style="display:flex; justify-content:space-between; margin-bottom:2px;">
+                <span>Shop:</span><span><t t-esc="stock.shop"/></span>
+            </div>
+            <div style="display:flex; justify-content:space-between; margin-bottom:2px;">
+                <span>Cashier:</span><span><t t-esc="stock.cashier"/></span>
+            </div>
+            <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                <span>Date:</span><span><t t-esc="stock.date"/></span>
+            </div>
+            <hr style="border-top:1.5px solid #000;"/>
+            <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:bold; border-bottom:1px solid #000; padding-bottom:3px; margin-bottom:3px;">
+                <span>Product</span>
+                <span>Remaining</span>
+            </div>
+            <t t-foreach="stock.lines" t-as="line">
+                <div style="display:flex; justify-content:space-between; border-bottom:1px dashed #ccc; padding:3px 0;">
+                    <span style="font-size:12px;"><t t-esc="line.product_name"/></span>
+                    <span style="font-size:12px; font-weight:bold;"><t t-esc="line.remaining_qty"/></span>
+                </div>
+            </t>
+            <div style="border-top:1.5px solid #000; padding-top:5px; margin-top:4px; display:flex; justify-content:space-between; font-weight:bold;">
+                <span>Total Products:</span>
+                <span><t t-esc="stock.total_items"/></span>
+            </div>
+        </div>
+        """;
 
     public static string GetSecondReceiptDefaultXml() =>
         """

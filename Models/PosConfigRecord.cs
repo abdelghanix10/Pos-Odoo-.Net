@@ -84,6 +84,11 @@ public class PosConfigRecord : INotifyPropertyChanged
     private bool _isToastNotificationsEnabled = true;
     private bool _isWifiVoucherEnabled;
     private bool _isPrintWifiVoucherButtonEnabled;
+    private bool _isWastageStockEnabled;
+    private bool _isWastageRestrictProductsEnabled;
+    private string _wastageProductIdsCsv = string.Empty;
+    private bool _isWastagePrintReceiptEnabled = true;
+    private long? _wastageReceiptDesignId;
 
     public string SelectedPaymentMethodsCsv
     {
@@ -359,6 +364,63 @@ public class PosConfigRecord : INotifyPropertyChanged
     {
         get => _isPrintWifiVoucherButtonEnabled;
         set { if (_isPrintWifiVoucherButtonEnabled != value) { _isPrintWifiVoucherButtonEnabled = value; OnPropertyChanged(); } }
+    }
+
+    // Enable the Wastage (Loss) & Remaining Stock feature in POS
+    public bool IsWastageStockEnabled
+    {
+        get => _isWastageStockEnabled;
+        set { if (_isWastageStockEnabled != value) { _isWastageStockEnabled = value; OnPropertyChanged(); } }
+    }
+
+    // Restrict the wastage product picker to a specific product list
+    public bool IsWastageRestrictProductsEnabled
+    {
+        get => _isWastageRestrictProductsEnabled;
+        set { if (_isWastageRestrictProductsEnabled != value) { _isWastageRestrictProductsEnabled = value; OnPropertyChanged(); } }
+    }
+
+    public string WastageProductIdsCsv
+    {
+        get => _wastageProductIdsCsv;
+        set
+        {
+            string normalized = value ?? string.Empty;
+            if (_wastageProductIdsCsv != normalized)
+            {
+                _wastageProductIdsCsv = normalized;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(WastageProductIdsSet));
+            }
+        }
+    }
+
+    public HashSet<int> WastageProductIdsSet
+    {
+        get
+        {
+            var set = new HashSet<int>();
+            if (string.IsNullOrWhiteSpace(_wastageProductIdsCsv)) return set;
+            foreach (var part in _wastageProductIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (int.TryParse(part, out int id)) set.Add(id);
+            }
+            return set;
+        }
+    }
+
+    // Print a receipt after every completed Remaining Stock update
+    public bool IsWastagePrintReceiptEnabled
+    {
+        get => _isWastagePrintReceiptEnabled;
+        set { if (_isWastagePrintReceiptEnabled != value) { _isWastagePrintReceiptEnabled = value; OnPropertyChanged(); } }
+    }
+
+    // Selected Receipt Design used for Remaining Stock receipts
+    public long? WastageReceiptDesignId
+    {
+        get => _wastageReceiptDesignId;
+        set { if (_wastageReceiptDesignId != value) { _wastageReceiptDesignId = value; OnPropertyChanged(); } }
     }
 
     public ObservableCollection<SparklineDataPoint> SparklinePoints { get; } = [];

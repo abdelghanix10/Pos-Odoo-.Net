@@ -11,6 +11,7 @@ namespace OdooPosLogin.ViewModels;
 public partial class PosRegisterViewModel : ViewModelBase
 {
     private readonly List<ProductRecord> _allProducts = [];
+    private readonly List<ProductRecord> _allInventoryProducts = [];
     private readonly List<PosCategoryRecord> _allCategories = [];
     private readonly List<PosOrderRecord> _allInPosOrders = [];
     private bool _isInPosOrdersLoaded;
@@ -424,6 +425,10 @@ public partial class PosRegisterViewModel : ViewModelBase
     public bool IsUnicentaRegisterViewActive => IsUnicentaLayout && ActivePosView == "Register";
     public bool IsUnicentaOrdersViewActive => IsUnicentaLayout && ActivePosView == "Orders";
     public bool IsUnicentaCloseRegisterViewActive => IsUnicentaLayout && ActivePosView == "UnicentaCloseRegister";
+
+    public bool IsWastageStockFeatureVisible => CurrentConfig?.IsWastageStockEnabled == true;
+    public bool IsOdooWastageViewActive => IsOdooLayout && ActivePosView == "WastageStock" && !IsPaymentViewOpen && !IsPaymentConfirmationOpen;
+    public bool IsUnicentaWastageViewActive => IsUnicentaLayout && ActivePosView == "WastageStock";
 
     [ObservableProperty]
     private bool _isUnicentaSidebarCollapsed;
@@ -1176,6 +1181,16 @@ public partial class PosRegisterViewModel : ViewModelBase
     public string TxtNewOrderTooltip => IsArabicPos ? "طلب جديد" : "New Order";
     public string TxtPrintLastReceipt => IsArabicPos ? "طباعة آخر إيصال" : "Print Last Receipt";
     public string TxtPrintWifiVoucherBtn => IsArabicPos ? "طباعة قسيمة Wi-Fi" : "Print Wi-Fi Voucher";
+    public string TxtWastageStockTab => IsArabicPos ? "المخزون المتبقي" : "Remaining Stock";
+    public string TxtRemainingStockLabel => IsArabicPos ? "المخزون المتبقي" : "Remaining Stock";
+    public string TxtCurrentStockLabel => IsArabicPos ? "المتوفر:" : "Stock:";
+    public string TxtCompleteBtn => IsArabicPos ? "إتمام" : "Complete";
+    public string TxtSelectedProductsTitle => IsArabicPos ? "المنتجات المحددة" : "Selected Products";
+    public string TxtClearAllBtn => IsArabicPos ? "مسح الكل" : "Clear All";
+    public string TxtWastageNotePlaceholder => IsArabicPos ? "ملاحظة (اختياري)..." : "Note / reason (optional)...";
+    public string TxtNoWastageItemsHint => IsArabicPos
+        ? "اختر منتجاً من اليسار لتحديث المخزون المتبقي"
+        : "Tap products on the left to record remaining stock";
     public string TxtSearchProductsPlaceholder => IsArabicPos ? "البحث عن المنتجات..." : "Search products...";
     public string TxtMenuTooltip => IsArabicPos ? "القائمة" : "Menu";
 
@@ -1299,6 +1314,14 @@ public partial class PosRegisterViewModel : ViewModelBase
         OnPropertyChanged(nameof(TxtNewOrderTooltip));
         OnPropertyChanged(nameof(TxtPrintLastReceipt));
         OnPropertyChanged(nameof(TxtPrintWifiVoucherBtn));
+        OnPropertyChanged(nameof(TxtWastageStockTab));
+        OnPropertyChanged(nameof(TxtRemainingStockLabel));
+        OnPropertyChanged(nameof(TxtCurrentStockLabel));
+        OnPropertyChanged(nameof(TxtCompleteBtn));
+        OnPropertyChanged(nameof(TxtSelectedProductsTitle));
+        OnPropertyChanged(nameof(TxtClearAllBtn));
+        OnPropertyChanged(nameof(TxtWastageNotePlaceholder));
+        OnPropertyChanged(nameof(TxtNoWastageItemsHint));
         OnPropertyChanged(nameof(TxtSearchProductsPlaceholder));
         OnPropertyChanged(nameof(TxtMenuTooltip));
         OnPropertyChanged(nameof(TxtItemColumn));
@@ -1560,6 +1583,9 @@ public partial class PosRegisterViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsUnicentaRegisterViewActive));
         OnPropertyChanged(nameof(IsUnicentaOrdersViewActive));
         OnPropertyChanged(nameof(IsUnicentaCloseRegisterViewActive));
+        OnPropertyChanged(nameof(IsWastageStockFeatureVisible));
+        OnPropertyChanged(nameof(IsOdooWastageViewActive));
+        OnPropertyChanged(nameof(IsUnicentaWastageViewActive));
     }
 
     private void ScheduleDraftPersistence(PosDraftOrder? draft)
@@ -1664,6 +1690,9 @@ public partial class PosRegisterViewModel : ViewModelBase
                 config.IsToastNotificationsEnabled = fresh.IsToastNotificationsEnabled;
                 config.IsWifiVoucherEnabled = fresh.IsWifiVoucherEnabled;
                 config.IsPrintWifiVoucherButtonEnabled = fresh.IsPrintWifiVoucherButtonEnabled;
+                config.IsWastageStockEnabled = fresh.IsWastageStockEnabled;
+                config.IsWastageRestrictProductsEnabled = fresh.IsWastageRestrictProductsEnabled;
+                config.WastageProductIdsCsv = fresh.WastageProductIdsCsv;
             }
         }
         catch { }
@@ -2147,6 +2176,8 @@ public partial class PosRegisterViewModel : ViewModelBase
             }
 
             var prods = await SqliteDatabaseService.Instance.LoadAllProductsAsync();
+            _allInventoryProducts.Clear();
+            _allInventoryProducts.AddRange(prods);
             _allProducts.Clear();
             var availableProds = prods.Where(p => p.AvailableInPos).ToList();
             if (availableProds.Count == 0 && prods.Count > 0)
@@ -4041,6 +4072,201 @@ public partial class PosRegisterViewModel : ViewModelBase
         catch (Exception ex)
         {
             ShowPosToast($"Wi-Fi voucher error: {ex.Message}");
+        }
+    }
+
+    // ==================== WASTAGE (LOSS) & REMAINING STOCK ====================
+    [ObservableProperty]
+    private ObservableCollection<ProductRecord> _wastageFilteredProducts = [];
+
+    [ObservableProperty]
+    private ObservableCollection<PosWastageLineItem> _wastageSelectedLines = [];
+
+    [ObservableProperty]
+    private string _wastageSearchText = string.Empty;
+
+    [ObservableProperty]
+    private string _wastageNote = string.Empty;
+
+    [ObservableProperty]
+    private int _wastageGridColumns = 3;
+
+    public void UpdateWastageViewportWidth(double viewportWidth)
+    {
+        if (viewportWidth <= 180.0) return;
+        int cols = Math.Max(2, (int)Math.Floor((viewportWidth - 16.0) / 170.0));
+        if (WastageGridColumns != cols)
+            WastageGridColumns = cols;
+    }
+
+    public int WastageSelectedCount => WastageSelectedLines.Count;
+    public bool HasWastageSelectedLines => WastageSelectedLines.Count > 0;
+    public string WastageSummaryText => IsArabicPos
+        ? $"المنتجات المحددة: {WastageSelectedLines.Count}"
+        : $"Selected products: {WastageSelectedLines.Count}";
+
+    partial void OnWastageSearchTextChanged(string value) => RefreshWastageAvailableProducts();
+
+    private void NotifyWastageSummaryChanged()
+    {
+        OnPropertyChanged(nameof(WastageSelectedCount));
+        OnPropertyChanged(nameof(HasWastageSelectedLines));
+        OnPropertyChanged(nameof(WastageSummaryText));
+    }
+
+    private void RefreshWastageAvailableProducts()
+    {
+        IEnumerable<ProductRecord> source = _allInventoryProducts;
+
+        if (CurrentConfig?.IsWastageRestrictProductsEnabled == true)
+        {
+            var allowed = CurrentConfig.WastageProductIdsSet;
+            source = source.Where(p => allowed.Contains(p.OdooId ?? (int)p.Id));
+        }
+
+        string q = WastageSearchText.Trim();
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            source = source.Where(p =>
+                p.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                p.DefaultCode.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (p.InternalCategoryName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (p.PosCategoryName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        WastageFilteredProducts = new ObservableCollection<ProductRecord>(source.ToList());
+    }
+
+    [RelayCommand]
+    public void SwitchToWastageStockView()
+    {
+        IsPaymentViewOpen = false;
+        IsPaymentConfirmationOpen = false;
+        IsUnicentaPaymentModalOpen = false;
+        IsUnicentaChangeModalOpen = false;
+        RefreshWastageAvailableProducts();
+        ActivePosView = "WastageStock";
+    }
+
+    [RelayCommand]
+    public void AddWastageProduct(ProductRecord? product)
+    {
+        if (product == null) return;
+        if (WastageSelectedLines.Any(l => l.Product.Id == product.Id))
+            return;
+
+        var line = new PosWastageLineItem(product);
+        line.PropertyChanged += (_, _) => NotifyWastageSummaryChanged();
+        WastageSelectedLines.Add(line);
+        NotifyWastageSummaryChanged();
+    }
+
+    [RelayCommand]
+    public void RemoveWastageLine(PosWastageLineItem? line)
+    {
+        if (line == null) return;
+        WastageSelectedLines.Remove(line);
+        NotifyWastageSummaryChanged();
+    }
+
+    [RelayCommand]
+    public void ClearWastageLines()
+    {
+        WastageSelectedLines.Clear();
+        WastageNote = string.Empty;
+        NotifyWastageSummaryChanged();
+    }
+
+    [RelayCommand]
+    public void IncrementRemainingQty(PosWastageLineItem? line) { if (line != null) line.RemainingQty += 1m; }
+
+    [RelayCommand]
+    public void DecrementRemainingQty(PosWastageLineItem? line) { if (line != null) line.RemainingQty = Math.Max(0m, line.RemainingQty - 1m); }
+
+    [RelayCommand]
+    public async Task CompleteWastageStockAsync()
+    {
+        if (WastageSelectedLines.Count == 0 || CurrentConfig == null) return;
+
+        try
+        {
+            var linesSnapshot = WastageSelectedLines.ToList();
+            string noteSnapshot = WastageNote.Trim();
+            string shopName = CurrentConfig.Name;
+            string cashier = EffectiveCashierName;
+
+            // 1. Save locally + update local product QtyAvailable + enqueue Odoo sync
+            await SqliteDatabaseService.Instance.SaveWastageStockReportAsync(
+                CurrentConfig.OdooId,
+                shopName,
+                CurrentConfig.CurrentSessionId ?? CurrentSession?.OdooId,
+                CurrentSessionDisplayName,
+                EffectiveUserId,
+                cashier,
+                noteSnapshot,
+                linesSnapshot);
+
+            // 2. Print the Remaining Stock receipt (only when enabled in PoS Settings)
+            bool printReceipt = CurrentConfig.IsWastagePrintReceiptEnabled;
+            long? wastageDesignId = CurrentConfig.WastageReceiptDesignId;
+            var companiesSnapshot = _allCompanies.ToList();
+            var designsSnapshot = _allReceiptDesigns.ToList();
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    if (!printReceipt) return;
+
+                    var gen = await SqliteDatabaseService.Instance.GetGeneralSettingsAsync();
+                    int dots = PosPrinterService.GetPrinterDotWidth(gen.PaperWidth, gen.DefaultPrinterName);
+                    var company = ResolveReceiptCompany(gen, companiesSnapshot);
+
+                    var design = wastageDesignId.HasValue
+                        ? designsSnapshot.FirstOrDefault(d => d.Id == wastageDesignId.Value)
+                        : null;
+                    design ??= designsSnapshot.FirstOrDefault(d =>
+                        d.Name.Contains("Remaining Stock", StringComparison.OrdinalIgnoreCase));
+
+                    var bmp = ReceiptBitmapRenderer.RenderWastageReceipt(
+                        shopName, cashier, noteSnapshot, linesSnapshot, company, dots, design);
+                    PosPrinterService.PrintBgraRasterToEscPos(
+                        gen.DefaultPrinterName, bmp.BgraPixels, bmp.Width, bmp.Height,
+                        cashDrawerPulse: false, cutMode: gen.PrinterCutMode);
+                }
+                catch { }
+            });
+
+            // 3. Clear form & refresh UI
+            WastageSelectedLines.Clear();
+            WastageNote = string.Empty;
+            NotifyWastageSummaryChanged();
+            RefreshWastageAvailableProducts();
+
+            OdooSyncService.Instance.NotifyQueueUpdated();
+            await RefreshPendingSyncCountAsync();
+
+            ShowPosToast(printReceipt
+                ? (IsArabicPos
+                    ? "تم حفظ المخزون وطباعة الإيصال وإرسال التحديث إلى Odoo."
+                    : "Remaining stock saved, receipt printed, and queued for Odoo Moves History.")
+                : (IsArabicPos
+                    ? "تم حفظ المخزون وإرسال التحديث إلى Odoo."
+                    : "Remaining stock saved and queued for Odoo Moves History."));
+
+            // 4. Push immediately to Odoo Inventory/Manufacturing in background
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await OdooSyncService.Instance.ProcessPendingQueueAsync();
+                    await RefreshPendingSyncCountAsync();
+                }
+                catch { }
+            });
+        }
+        catch (Exception ex)
+        {
+            ShowPosToast($"Failed to complete wastage report: {ex.Message}");
         }
     }
 

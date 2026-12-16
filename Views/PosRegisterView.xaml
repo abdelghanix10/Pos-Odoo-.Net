@@ -663,6 +663,26 @@
                                         </ControlTemplate>
                                     </Button.Template>
                                 </Button>
+
+                                <Button Content="{Binding TxtWastageStockTab}"
+                                        Command="{Binding SwitchToWastageStockViewCommand}"
+                                        Visibility="{Binding IsWastageStockFeatureVisible, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}"
+                                        Height="32" Padding="14,0" FontSize="13.5" Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Bdr" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                <TextBlock x:Name="Txt" Text="{TemplateBinding Content}" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding ActivePosView}" Value="WastageStock">
+                                                    <Setter TargetName="Bdr" Property="Background" Value="{StaticResource SurfaceWhiteBrush}"/>
+                                                    <Setter TargetName="Txt" Property="Foreground" Value="{StaticResource OdooPurpleBrush}"/>
+                                                    <Setter TargetName="Txt" Property="FontWeight" Value="Bold"/>
+                                                </DataTrigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
                             </StackPanel>
                         </Border>
 
@@ -904,6 +924,9 @@
                     </StackPanel>
                 </Grid>
             </Border>
+
+            <local:PosWastageStockView Grid.Row="1"
+                                       Visibility="{Binding IsOdooWastageViewActive, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}"/>
 
             <!-- =================================================================== -->
             <!-- 2. MAIN REGISTER VIEW (Standard & Split Layouts — 1280x720 Tuned)   -->
@@ -2820,6 +2843,37 @@
                                 </ControlTemplate>
                             </Button.Template>
                         </Button>
+
+                        <!-- Wastage (Loss) & Remaining Stock Button -->
+                        <Button Command="{Binding SwitchToWastageStockViewCommand}"
+                                Visibility="{Binding IsWastageStockFeatureVisible, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}"
+                                Height="38" Margin="0,4,0,0" Cursor="Hand">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="10,0">
+                                        <Grid>
+                                            <Border x:Name="Bar" Width="3" Height="18" Background="{StaticResource OdooPurpleBrush}" CornerRadius="2" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Viewbox Width="16" Height="16" Margin="0,0,10,0">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="M 12,2 L 21,7 L 12,12 L 3,7 Z M 3,7 V 17 L 12,22 L 21,17 V 7" Stroke="{StaticResource OdooPurpleBrush}" StrokeThickness="2" StrokeLineJoin="Round" Fill="Transparent"/>
+                                                    </Canvas>
+                                                </Viewbox>
+                                                <TextBlock x:Name="Txt" Text="{Binding TxtWastageStockTab}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsUnicentaWastageViewActive}" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource OdooPurpleSoftBrush}"/>
+                                            <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
+                                            <Setter TargetName="Txt" Property="Foreground" Value="{StaticResource OdooPurpleBrush}"/>
+                                            <Setter TargetName="Txt" Property="FontWeight" Value="Bold"/>
+                                        </DataTrigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
                     </StackPanel>
 
                     <!-- BOTTOM: Zoom, Products Zoom & Logout -->
@@ -2946,6 +3000,8 @@
             <!-- RIGHT WORKSPACE AREA                                            -->
             <!-- =============================================================== -->
             <Grid Grid.Column="2">
+
+                <local:PosWastageStockView Visibility="{Binding IsUnicentaWastageViewActive, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}"/>
 
                 <!-- =============================================================== -->
                 <!-- =============================================================== -->

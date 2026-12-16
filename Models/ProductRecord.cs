@@ -69,6 +69,8 @@ public class ProductRecord : INotifyPropertyChanged
     private string? _comboChoicesJson;
     private int _cartQuantity = 0;
     private string? _categoryColorHex = "#F7CD1F";
+    private decimal? _localStockQty;
+    private DateTime? _localStockUpdatedAt;
 
     public int CartQuantity
     {
@@ -553,6 +555,48 @@ public class ProductRecord : INotifyPropertyChanged
 
     public bool HasImage => ImageBitmap != null;
     public bool HasNoImage => ImageBitmap == null;
+
+    // ==================== LOCAL STOCK COUNT (LOCALPRODUCTSTOCKS) ====================
+    public decimal? LocalStockQty
+    {
+        get => _localStockQty;
+        set
+        {
+            if (_localStockQty != value)
+            {
+                _localStockQty = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasLocalStockRecord));
+                OnPropertyChanged(nameof(LocalStockBadgeText));
+            }
+        }
+    }
+
+    public DateTime? LocalStockUpdatedAt
+    {
+        get => _localStockUpdatedAt;
+        set
+        {
+            if (_localStockUpdatedAt != value)
+            {
+                _localStockUpdatedAt = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasLocalStockRecord));
+                OnPropertyChanged(nameof(LocalStockUpdatedDisplay));
+                OnPropertyChanged(nameof(LocalStockBadgeText));
+            }
+        }
+    }
+
+    public bool HasLocalStockRecord => _localStockUpdatedAt.HasValue;
+
+    public string LocalStockUpdatedDisplay =>
+        _localStockUpdatedAt.HasValue ? _localStockUpdatedAt.Value.ToString("yyyy-MM-dd HH:mm") : "—";
+
+    public string LocalStockBadgeText =>
+        _localStockUpdatedAt.HasValue && _localStockQty.HasValue
+            ? $"{_localStockQty.Value:0.##} {UomName} • {_localStockUpdatedAt.Value:MMM d, HH:mm}"
+            : string.Empty;
 
     public bool IsCombo => string.Equals(ProductType, "combo", StringComparison.OrdinalIgnoreCase);
     public bool IsTypeCombo => IsCombo;

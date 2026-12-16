@@ -212,6 +212,23 @@
                             </Grid>
                         </Button>
 
+                        <Button x:Name="NavInventoryTrackingBtn" Style="{StaticResource SidebarItemButtonStyle}" Click="NavInventoryTracking_Click" ToolTip="Inventory Tracking">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="34"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Viewbox Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M 3,7 L 12,3 L 21,7 L 12,11 Z" Fill="{StaticResource OdooPurpleSoftBrush}" Stroke="{StaticResource OdooPurpleBrush}" StrokeThickness="1.8" StrokeLineJoin="Round"/>
+                                        <Path Data="M 3,7 V 17 L 12,21 V 11 Z" Fill="{StaticResource OdooTealSoftBrush}" Stroke="{StaticResource OdooTealBrush}" StrokeThickness="1.8" StrokeLineJoin="Round"/>
+                                        <Path Data="M 21,7 V 17 L 12,21 V 11 Z" Fill="#FFFFFF" Stroke="{StaticResource OdooPurpleBrush}" StrokeThickness="1.8" StrokeLineJoin="Round"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Grid.Column="1" x:Name="InventoryTrackingLabel" Text="Inventory Tracking" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                            </Grid>
+                        </Button>
+
                         <Button x:Name="NavSessionsBtn" Style="{StaticResource SidebarItemButtonStyle}" Click="NavSessions_Click" ToolTip="Point of Sale Sessions">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -1663,6 +1680,7 @@
             <local:PaymentManagementView x:Name="PaymentsViewControl" Visibility="Collapsed"/>
             <local:PosSettingsView x:Name="PosSettingsViewControl" Visibility="Collapsed"/>
             <local:PosDashboardView x:Name="DashboardViewControl" Visibility="Visible"/>
+            <local:InventoryTrackingView x:Name="InventoryTrackingViewControl" Visibility="Collapsed"/>
 
             <!-- ==================== TOAST BANNER NOTIFICATION ==================== -->
             <Border x:Name="ShellToastBanner"

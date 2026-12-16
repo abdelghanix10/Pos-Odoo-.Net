@@ -1,0 +1,414 @@
+<UserControl x:Class="OdooPosLogin.InventoryTrackingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:OdooPosLogin"
+             xmlns:vm="clr-namespace:OdooPosLogin.ViewModels"
+             Background="{StaticResource AppBackgroundBrush}"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+
+    <UserControl.DataContext>
+        <vm:InventoryTrackingViewModel/>
+    </UserControl.DataContext>
+
+    <UserControl.Resources>
+        <Style x:Key="TrackingTabBaseStyle" TargetType="Button">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0,0,0,2"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TabBd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}"
+                                Margin="0,0,4,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBd" Property="Background" Value="{StaticResource SurfaceSubtleBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="LocalStockTabStyle" TargetType="Button" BasedOn="{StaticResource TrackingTabBaseStyle}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsLocalStockTabSelected}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource OdooPurpleBrush}"/>
+                    <Setter Property="BorderBrush" Value="{StaticResource OdooPurpleBrush}"/>
+                    <Setter Property="Background" Value="{StaticResource OdooPurpleSoftBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="MovesTabStyle" TargetType="Button" BasedOn="{StaticResource TrackingTabBaseStyle}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsLocalStockTabSelected}" Value="False">
+                    <Setter Property="Foreground" Value="{StaticResource OdooPurpleBrush}"/>
+                    <Setter Property="BorderBrush" Value="{StaticResource OdooPurpleBrush}"/>
+                    <Setter Property="Background" Value="{StaticResource OdooPurpleSoftBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TrackingColumnHeaderText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="12"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="12"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Style="{StaticResource PosCardBorderStyle}" Padding="18,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="Inventory Tracking" FontSize="20" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}"/>
+                    <TextBlock Text="Locally counted remaining stock and Odoo Inventory moves history"
+                               FontSize="12.5" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding LastLocalUpdateText}" FontSize="11.5" Foreground="{StaticResource MutedTextBrush}"
+                               VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <Button Style="{StaticResource PosSecondaryButton}" Height="34" Padding="14,0"
+                            Command="{Binding RefreshCommand}" Content="↻ Refresh"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- TABS + TAB-SPECIFIC ACTIONS -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                <Button Style="{StaticResource LocalStockTabStyle}" Command="{Binding ShowLocalStockTabCommand}" Content="Local Stock Levels"/>
+                <Button Style="{StaticResource MovesTabStyle}" Command="{Binding ShowMovesTabCommand}" Content="Moves History"/>
+            </StackPanel>
+
+            <TextBlock Grid.Column="2" Text="{Binding LocalStockCountText}" FontSize="12" FontWeight="SemiBold"
+                       Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center"
+                       Visibility="{Binding LocalStockTabVisibility}"/>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
+                        Visibility="{Binding MovesTabVisibility}">
+                <TextBlock Text="{Binding MovesCountText}" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <Button Style="{StaticResource PosPrimaryButton}" Height="34" Padding="14,0"
+                        Command="{Binding SyncMovesHistoryCommand}" Content="{Binding SyncButtonText}"
+                        IsEnabled="{Binding IsSyncingMoves, Converter={x:Static local:InverseBooleanConverter.Instance}}"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- LOCAL STOCK LEVELS -->
+        <Border Grid.Row="4" Style="{StaticResource PosCardBorderStyle}" Padding="0"
+                Visibility="{Binding LocalStockTabVisibility}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" Margin="14,12,14,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="300"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource PosSearchBorderStyle}" Height="34" Background="#FFFFFF">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Viewbox Grid.Column="0" Width="12" Height="12" Margin="0,0,7,0">
+                                <Canvas Width="24" Height="24">
+                                    <Ellipse Canvas.Left="3" Canvas.Top="3" Width="13" Height="13" Stroke="#64748B" StrokeThickness="2"/>
+                                    <Path Data="M 14,14 L 20,20" Stroke="#64748B" StrokeThickness="2" StrokeStartLineCap="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Grid.Column="1" Text="Search products, shop or cashier..." FontSize="12.5"
+                                       Foreground="{StaticResource PlaceholderTextBrush}" VerticalAlignment="Center" IsHitTestVisible="False"
+                                       Visibility="{Binding LocalStockSearchText, Converter={x:Static local:StringEmptyToVisibilityConverter.Instance}}"/>
+                            <TextBox Grid.Column="1" Text="{Binding LocalStockSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <Grid Grid.Row="1" Background="{StaticResource SurfaceSubtleBrush}" Height="34">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition Width="130"/>
+                        <ColumnDefinition Width="1.2*"/>
+                        <ColumnDefinition Width="1*"/>
+                        <ColumnDefinition Width="160"/>
+                        <ColumnDefinition Width="90"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="PRODUCT" Style="{StaticResource TrackingColumnHeaderText}" Margin="14,0,8,0"/>
+                    <TextBlock Grid.Column="1" Text="REMAINING" Style="{StaticResource TrackingColumnHeaderText}" TextAlignment="Right" HorizontalAlignment="Right" Margin="0,0,14,0"/>
+                    <TextBlock Grid.Column="2" Text="SHOP" Style="{StaticResource TrackingColumnHeaderText}" Margin="8,0,8,0"/>
+                    <TextBlock Grid.Column="3" Text="CASHIER" Style="{StaticResource TrackingColumnHeaderText}" Margin="8,0,8,0"/>
+                    <TextBlock Grid.Column="4" Text="UPDATED AT" Style="{StaticResource TrackingColumnHeaderText}" Margin="8,0,8,0"/>
+                    <TextBlock Grid.Column="5" Text="STATUS" Style="{StaticResource TrackingColumnHeaderText}" Margin="8,0,14,0"/>
+                </Grid>
+
+                <Grid Grid.Row="2">
+                    <TextBlock Text="No local stock levels yet. Complete a Remaining Stock count in the POS to populate this list."
+                               FontSize="13" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"
+                               TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30"
+                               Visibility="{Binding LocalStocks.Count, Converter={x:Static local:ZeroCountToVisibilityConverter.Instance}}"/>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding LocalStocks}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:LocalProductStockRecord}">
+                                    <Border Background="#FFFFFF" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="2*"/>
+                                                <ColumnDefinition Width="130"/>
+                                                <ColumnDefinition Width="1.2*"/>
+                                                <ColumnDefinition Width="1*"/>
+                                                <ColumnDefinition Width="160"/>
+                                                <ColumnDefinition Width="90"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Grid Grid.Column="0" Margin="14,0,8,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="38"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="7" Background="{StaticResource SurfaceSubtleBrush}"
+                                                        BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="1" ClipToBounds="True">
+                                                    <Grid>
+                                                        <Border RenderOptions.BitmapScalingMode="HighQuality"
+                                                                Visibility="{Binding HasImage, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}">
+                                                            <Border.Background>
+                                                                <ImageBrush ImageSource="{Binding ImageBitmap}" Stretch="UniformToFill" AlignmentX="Center" AlignmentY="Center"/>
+                                                            </Border.Background>
+                                                        </Border>
+                                                        <TextBlock Text="▪" FontSize="15" Foreground="{StaticResource MutedTextBrush}"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                   Visibility="{Binding HasImage, Converter={x:Static local:InverseBooleanToVisibilityConverter.Instance}}"/>
+                                                    </Grid>
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                    <TextBlock Text="{Binding ProductName}" FontSize="12.5" FontWeight="SemiBold"
+                                                               Foreground="{StaticResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding PosConfigName}" FontSize="10.5" Foreground="{StaticResource MutedTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <TextBlock Grid.Column="1" Text="{Binding StockDisplay}" FontSize="13" FontWeight="Bold"
+                                                       Foreground="{StaticResource OdooTealBrush}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0"/>
+
+                                            <TextBlock Grid.Column="2" Text="{Binding PosConfigName}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}"
+                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,8,0"/>
+
+                                            <TextBlock Grid.Column="3" Text="{Binding CashierName}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}"
+                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,8,0"/>
+
+                                            <TextBlock Grid.Column="4" Text="{Binding UpdatedAtDisplay}" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}"
+                                                       VerticalAlignment="Center" Margin="8,0,8,0"/>
+
+                                            <Border Grid.Column="5" CornerRadius="6" Padding="7,2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,14,0">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="#FEF3C7"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsSynced}" Value="True">
+                                                                <Setter Property="Background" Value="#ECFDF5"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding SyncStatusText}" FontSize="10.5" FontWeight="Bold">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="#B45309"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsSynced}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{StaticResource ActiveGreenBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- MOVES HISTORY -->
+        <Border Grid.Row="4" Style="{StaticResource PosCardBorderStyle}" Padding="0"
+                Visibility="{Binding MovesTabVisibility}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" Margin="14,12,14,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="300"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource PosSearchBorderStyle}" Height="34" Background="#FFFFFF">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Viewbox Grid.Column="0" Width="12" Height="12" Margin="0,0,7,0">
+                                <Canvas Width="24" Height="24">
+                                    <Ellipse Canvas.Left="3" Canvas.Top="3" Width="13" Height="13" Stroke="#64748B" StrokeThickness="2"/>
+                                    <Path Data="M 14,14 L 20,20" Stroke="#64748B" StrokeThickness="2" StrokeStartLineCap="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Grid.Column="1" Text="Search reference, product or location..." FontSize="12.5"
+                                       Foreground="{StaticResource PlaceholderTextBrush}" VerticalAlignment="Center" IsHitTestVisible="False"
+                                       Visibility="{Binding MovesSearchText, Converter={x:Static local:StringEmptyToVisibilityConverter.Instance}}"/>
+                            <TextBox Grid.Column="1" Text="{Binding MovesSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <TextBlock Grid.Column="2" Text="{Binding StatusMessage}" FontSize="11.5" FontWeight="SemiBold"
+                               Foreground="{StaticResource OdooTealBrush}" VerticalAlignment="Center"
+                               Visibility="{Binding StatusMessage, Converter={x:Static local:StringNotEmptyToVisibilityConverter.Instance}}"/>
+                </Grid>
+
+                <Grid Grid.Row="1" Background="{StaticResource SurfaceSubtleBrush}" Height="34">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="130"/>
+                        <ColumnDefinition Width="1.6*"/>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition Width="90"/>
+                        <ColumnDefinition Width="70"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="DATE" Style="{StaticResource TrackingColumnHeaderText}" Margin="14,0,8,0"/>
+                    <TextBlock Grid.Column="1" Text="REFERENCE" Style="{StaticResource TrackingColumnHeaderText}" Margin="8,0,8,0"/>
+                    <TextBlock Grid.Column="2" Text="PRODUCT" Style="{StaticResource TrackingColumnHeaderText}" Margin="8,0,8,0"/>
+                    <TextBlock Grid.Column="3" Text="FROM → TO" Style="{StaticResource TrackingColumnHeaderText}" Margin="8,0,8,0"/>
+                    <TextBlock Grid.Column="4" Text="QUANTITY" Style="{StaticResource TrackingColumnHeaderText}" TextAlignment="Right" HorizontalAlignment="Right" Margin="0,0,14,0"/>
+                    <TextBlock Grid.Column="5" Text="STATE" Style="{StaticResource TrackingColumnHeaderText}" Margin="8,0,14,0"/>
+                </Grid>
+
+                <Grid Grid.Row="2">
+                    <TextBlock Text="No Odoo moves cached yet. Press “Sync from Odoo” to load Inventory → Reporting → Moves History."
+                               FontSize="13" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"
+                               TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30"
+                               Visibility="{Binding Moves.Count, Converter={x:Static local:ZeroCountToVisibilityConverter.Instance}}"/>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Moves}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:InventoryMoveHistoryRecord}">
+                                    <Border Background="#FFFFFF" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="130"/>
+                                                <ColumnDefinition Width="1.6*"/>
+                                                <ColumnDefinition Width="2*"/>
+                                                <ColumnDefinition Width="2*"/>
+                                                <ColumnDefinition Width="90"/>
+                                                <ColumnDefinition Width="70"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0" Text="{Binding MoveDateDisplay}" FontSize="11.5"
+                                                       Foreground="{StaticResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="14,0,8,0"/>
+
+                                            <TextBlock Grid.Column="1" Text="{Binding Reference}" FontSize="12" FontWeight="SemiBold"
+                                                       Foreground="{StaticResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" Margin="8,0,8,0" ToolTip="{Binding Reference}"/>
+
+                                            <Grid Grid.Column="2" Margin="8,0,8,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="38"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="7" Background="{StaticResource SurfaceSubtleBrush}"
+                                                        BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="1" ClipToBounds="True">
+                                                    <Grid>
+                                                        <Border RenderOptions.BitmapScalingMode="HighQuality"
+                                                                Visibility="{Binding HasImage, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}">
+                                                            <Border.Background>
+                                                                <ImageBrush ImageSource="{Binding ImageBitmap}" Stretch="UniformToFill" AlignmentX="Center" AlignmentY="Center"/>
+                                                            </Border.Background>
+                                                        </Border>
+                                                        <TextBlock Text="▪" FontSize="15" Foreground="{StaticResource MutedTextBrush}"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                   Visibility="{Binding HasImage, Converter={x:Static local:InverseBooleanToVisibilityConverter.Instance}}"/>
+                                                    </Grid>
+                                                </Border>
+                                                <TextBlock Grid.Column="1" Text="{Binding ProductName}" FontSize="12.5" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                            </Grid>
+
+                                            <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="8,0,8,0">
+                                                <TextBlock Text="{Binding FromLocation}" FontSize="11.5" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding ToLocation}" FontSize="11.5" Foreground="{StaticResource OdooTealBrush}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+
+                                            <TextBlock Grid.Column="4" Text="{Binding QuantityDisplay}" FontSize="13" FontWeight="Bold"
+                                                       Foreground="{StaticResource PrimaryTextBrush}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0"/>
+
+                                            <Border Grid.Column="5" CornerRadius="6" Padding="7,2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,14,0"
+                                                    Background="#ECFDF5">
+                                                <TextBlock Text="{Binding State}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource ActiveGreenBrush}"/>
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

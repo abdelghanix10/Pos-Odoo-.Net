@@ -1,0 +1,227 @@
+<UserControl x:Class="OdooPosLogin.PosWastageStockView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:OdooPosLogin"
+             Background="{StaticResource AppBackgroundBrush}"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+    <Grid Margin="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="1.35*" MinWidth="360"/>
+            <ColumnDefinition Width="12"/>
+            <ColumnDefinition Width="1*" MinWidth="320"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- LEFT: RESPONSIVE PRODUCT PICKER -->
+        <Border Grid.Column="0" Style="{StaticResource PosCardBorderStyle}" Padding="14">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Search & Header -->
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource PosSearchBorderStyle}" Height="38" Margin="0,0,12,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Viewbox Grid.Column="0" Width="13" Height="13" Margin="0,0,8,0">
+                                <Canvas Width="24" Height="24">
+                                    <Ellipse Canvas.Left="3" Canvas.Top="3" Width="13" Height="13" Stroke="#64748B" StrokeThickness="2"/>
+                                    <Path Data="M 14,14 L 20,20" Stroke="#64748B" StrokeThickness="2" StrokeStartLineCap="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Grid.Column="1" Text="{Binding TxtSearchProductsPlaceholder}" FontSize="13" Foreground="{StaticResource PlaceholderTextBrush}" VerticalAlignment="Center" IsHitTestVisible="False"
+                                       Visibility="{Binding WastageSearchText, Converter={x:Static local:StringEmptyToVisibilityConverter.Instance}}"/>
+                            <TextBox Grid.Column="1" Text="{Binding WastageSearchText, UpdateSourceTrigger=PropertyChanged}" Background="Transparent" BorderThickness="0" FontSize="13" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Column="1" Background="{StaticResource OdooPurpleSoftBrush}" BorderBrush="{StaticResource OdooPurpleBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,6" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding TxtWastageStockTab}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource OdooPurpleBrush}"/>
+                    </Border>
+                </Grid>
+
+                <!-- Responsive Product Grid (UniformGrid fills 100% width on any resize) -->
+                <ScrollViewer Grid.Row="2"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              SizeChanged="ProductsArea_SizeChanged">
+                    <ItemsControl ItemsSource="{Binding WastageFilteredProducts}" Margin="-4">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="{Binding WastageGridColumns}" VerticalAlignment="Top"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:ProductRecord}">
+                                <Button Command="{Binding DataContext.AddWastageProductCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Height="112" Margin="4" Cursor="Hand"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Card" Background="#FFFFFF" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="9">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="*"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                    </Grid.RowDefinitions>
+
+                                                    <Grid Grid.Row="0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="46"/>
+                                                            <ColumnDefinition Width="9"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <!-- Product image thumbnail -->
+                                                        <Border Grid.Column="0" Width="46" Height="46" CornerRadius="8" Background="{StaticResource SurfaceSubtleBrush}"
+                                                                BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="1" ClipToBounds="True" VerticalAlignment="Top">
+                                                            <Grid>
+                                                                <Border RenderOptions.BitmapScalingMode="HighQuality"
+                                                                        Visibility="{Binding HasImage, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}">
+                                                                    <Border.Background>
+                                                                        <ImageBrush ImageSource="{Binding ImageBitmap}" Stretch="UniformToFill" AlignmentX="Center" AlignmentY="Center"/>
+                                                                    </Border.Background>
+                                                                </Border>
+                                                                <Viewbox Width="20" Height="20" Visibility="{Binding HasImage, Converter={x:Static local:InverseBooleanToVisibilityConverter.Instance}}">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Rectangle Canvas.Left="3" Canvas.Top="4" Width="18" Height="15" RadiusX="2" RadiusY="2" Stroke="#94A3B8" StrokeThickness="2"/>
+                                                                        <Ellipse Canvas.Left="7" Canvas.Top="8" Width="4" Height="4" Fill="#94A3B8"/>
+                                                                        <Path Data="M 4,17 L 9,12 L 13,16 L 17,11 L 21,17" Stroke="#94A3B8" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                            </Grid>
+                                                        </Border>
+
+                                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36"/>
+                                                            <TextBlock Text="{Binding InternalCategoryDisplay}" FontSize="10.5" Foreground="{StaticResource MutedTextBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                        </StackPanel>
+                                                    </Grid>
+
+                                                    <!-- Local stock badge (count + exact timestamp) -->
+                                                    <Border Grid.Row="1" Background="{StaticResource OdooTealSoftBrush}" CornerRadius="6" Padding="7,3" HorizontalAlignment="Left" Margin="0,7,0,0"
+                                                            Visibility="{Binding HasLocalStockRecord, Converter={x:Static local:BooleanToVisibilityConverter.Instance}}">
+                                                        <TextBlock Text="{Binding LocalStockBadgeText}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource OdooTealBrush}" TextTrimming="CharacterEllipsis"/>
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource OdooPurpleBrush}"/>
+                                                    <Setter TargetName="Card" Property="Background" Value="{StaticResource OdooPurpleSoftBrush}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- RIGHT: SELECTED PRODUCTS + REMAINING STOCK INPUT + COMPLETE -->
+        <Border Grid.Column="2" Style="{StaticResource PosCardBorderStyle}" Padding="16">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Header -->
+                <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <TextBlock Text="{Binding TxtSelectedProductsTitle}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                    <Button HorizontalAlignment="Right" Command="{Binding ClearWastageLinesCommand}" Style="{StaticResource PosDangerSoftButton}" Height="32" Padding="12,0" FontSize="12" Content="{Binding TxtClearAllBtn}"/>
+                </Grid>
+
+                <!-- Selected Products List (Remaining Stock Only) -->
+                <Grid Grid.Row="1">
+                    <TextBlock Text="{Binding TxtNoWastageItemsHint}"
+                               FontSize="13.5" Foreground="{StaticResource MutedTextBrush}"
+                               TextWrapping="Wrap" TextAlignment="Center"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"
+                               Visibility="{Binding HasWastageSelectedLines, Converter={x:Static local:InverseBooleanToVisibilityConverter.Instance}}"/>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding WastageSelectedLines}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:PosWastageLineItem}">
+                                    <Border Background="{StaticResource SurfaceSubtleBrush}" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,8">
+                                                <TextBlock Text="{Binding ProductName}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                                                <Button HorizontalAlignment="Right" Command="{Binding DataContext.RemoveWastageLineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}" Style="{StaticResource PosGhostButton}" Width="28" Height="28" Padding="0" Content="✕" FontSize="13" Foreground="{StaticResource DangerRedBrush}"/>
+                                            </Grid>
+
+                                            <!-- Remaining Stock Stepper & Input -->
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="10"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding DataContext.TxtRemainingStockLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                           FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource OdooTealBrush}" VerticalAlignment="Center"/>
+                                                <Grid Grid.Column="2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="38"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="38"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Button Grid.Column="0" Content="−" Style="{StaticResource PosSecondaryButton}" Height="36" Padding="0" FontSize="16"
+                                                            Command="{Binding DataContext.DecrementRemainingQtyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                                    <Border Grid.Column="1" Background="#FFFFFF" BorderBrush="{StaticResource InputBorderBrush}" BorderThickness="1" CornerRadius="7" Margin="5,0" Height="36">
+                                                        <TextBox Text="{Binding RemainingQtyText, UpdateSourceTrigger=PropertyChanged}" BorderThickness="0" Background="Transparent" FontSize="14.5" FontWeight="Bold" TextAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <Button Grid.Column="2" Content="+" Style="{StaticResource PosSecondaryButton}" Height="36" Padding="0" FontSize="16"
+                                                            Command="{Binding DataContext.IncrementRemainingQtyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                                </Grid>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- Note -->
+                <Border Grid.Row="2" Style="{StaticResource PosInputBorderStyle}" Height="38" Margin="0,10,0,10">
+                    <Grid>
+                        <TextBlock Text="{Binding TxtWastageNotePlaceholder}" FontSize="12.5" Foreground="{StaticResource PlaceholderTextBrush}" VerticalAlignment="Center" IsHitTestVisible="False"
+                                   Visibility="{Binding WastageNote, Converter={x:Static local:StringEmptyToVisibilityConverter.Instance}}"/>
+                        <TextBox Text="{Binding WastageNote, UpdateSourceTrigger=PropertyChanged}" Background="Transparent" BorderThickness="0" FontSize="12.5" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+
+                <!-- Summary & Complete Button -->
+                <StackPanel Grid.Row="3">
+                    <TextBlock Text="{Binding WastageSummaryText}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,8"/>
+                    <Button Command="{Binding CompleteWastageStockCommand}"
+                            IsEnabled="{Binding HasWastageSelectedLines}"
+                            Style="{StaticResource PosPrimaryButton}"
+                            Height="46"
+                            FontSize="15"
+                            FontWeight="Bold"
+                            Content="{Binding TxtCompleteBtn}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

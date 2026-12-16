@@ -103,6 +103,13 @@ public static partial class ReceiptBitmapRenderer
                  designName.Contains("Kitchen", StringComparison.OrdinalIgnoreCase) ||
                  designName.Contains("Simplified", StringComparison.OrdinalIgnoreCase));
 
+            bool isRemainingStock =
+                (!string.IsNullOrWhiteSpace(designName) &&
+                 designName.Contains("Remaining Stock", StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrWhiteSpace(receiptXml) &&
+                 (receiptXml.Contains("stock.lines", StringComparison.OrdinalIgnoreCase) ||
+                  receiptXml.Contains("REMAINING STOCK COUNT", StringComparison.OrdinalIgnoreCase)));
+
             var sampleOrder = CreateSampleOrder(currency);
             var sampleSession = CreateSampleSession(shopName);
             var sampleConfig = new PosConfigRecord { Name = shopName };
@@ -118,6 +125,20 @@ public static partial class ReceiptBitmapRenderer
                 ["Café Crème"] = "Beverages",
                 ["Jus d'Orange"] = "Beverages"
             };
+
+            StockReportInfo? sampleStock = isRemainingStock
+                ? new StockReportInfo
+                {
+                    Shop = shopName,
+                    Cashier = "Cashier",
+                    Date = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                    Lines =
+                    [
+                        new StockReportLine { ProductName = "Croissant Beurre", RemainingQty = "18 Units" },
+                        new StockReportLine { ProductName = "Café Crème", RemainingQty = "24 Units" }
+                    ]
+                }
+                : null;
 
             if (!string.IsNullOrWhiteSpace(receiptXml))
             {
@@ -146,7 +167,8 @@ public static partial class ReceiptBitmapRenderer
                     catByName,
                     isSaleDetails,
                     isSecondReceipt,
-                    sampleVoucher);
+                    sampleVoucher,
+                    sampleStock);
 
                 var (rendered, error) = TryRenderFromXml(receiptXml, ctx, targetDotWidth, sampleVoucherXml);
                 if (rendered.HasValue)
@@ -432,6 +454,73 @@ public static partial class ReceiptBitmapRenderer
         });
     }
 
+    public static RenderedReceiptBitmap RenderWastageReceipt(
+        string shopName,
+        string cashierName,
+        string notes,
+        List<PosWastageLineItem> lines,
+        CompanyRecord? company,
+        int targetDotWidth,
+        ReceiptDesignRecord? design = null)
+    {
+        return RunOnUiThread(() =>
+        {
+            string dateText = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            var stockInfo = new StockReportInfo
+            {
+                Shop = shopName,
+                Cashier = cashierName,
+                Date = dateText,
+                Notes = notes,
+                Lines = lines.Select(l => new StockReportLine
+                {
+                    ProductName = l.ProductName,
+                    RemainingQty = $"{Qty(l.RemainingQty)} {l.UomName}"
+                }).ToList()
+            };
+
+            if (design != null && !string.IsNullOrWhiteSpace(design.ReceiptXml))
+            {
+                var ctx = new XmlRenderContext(
+                    company, shopName, true, ResolveCurrencyLabel(company),
+                    null, null, null, null, null, null, false, false, null, stockInfo);
+                var (xmlBmp, _) = TryRenderFromXml(design.ReceiptXml, ctx, targetDotWidth);
+                if (xmlBmp.HasValue)
+                    return xmlBmp.Value;
+            }
+
+            var root = CreateRoot();
+            var stack = new StackPanel();
+            root.Child = stack;
+
+            string compName = !string.IsNullOrWhiteSpace(company?.Name) ? company.Name : shopName;
+            stack.Children.Add(CenteredText(compName, 15, FontWeights.Bold, UiFont));
+            stack.Children.Add(CenteredText("REMAINING STOCK COUNT", 13.5, FontWeights.Bold, MonoFont));
+            stack.Children.Add(Rule(1.5, new Thickness(0, 2, 0, 6)));
+
+            stack.Children.Add(LeftRight("Shop:", shopName, UiFont, 12));
+            stack.Children.Add(LeftRight("Cashier:", cashierName, UiFont, 12));
+            stack.Children.Add(LeftRight("Date:", dateText, UiFont, 12));
+            if (!string.IsNullOrWhiteSpace(notes))
+                stack.Children.Add(LeftRight("Note:", notes, UiFont, 11.5));
+
+            stack.Children.Add(Rule(1.5, new Thickness(0, 4, 0, 4)));
+            stack.Children.Add(LeftRight("Product", "Remaining", MonoFont, 12, FontWeights.Bold, FontWeights.Bold));
+            stack.Children.Add(Rule(1, new Thickness(0, 2, 0, 4)));
+
+            foreach (var line in lines)
+            {
+                stack.Children.Add(LeftRight(line.ProductName, $"{Qty(line.RemainingQty)} {line.UomName}", UiFont, 12, FontWeights.Normal, FontWeights.Bold));
+                stack.Children.Add(DashedRule());
+            }
+
+            stack.Children.Add(Rule(1.5, new Thickness(0, 4, 0, 6)));
+            stack.Children.Add(LeftRight("Total Products:", lines.Count.ToString(CultureInfo.InvariantCulture), UiFont, 12.5, FontWeights.SemiBold, FontWeights.Bold));
+
+            return Rasterize(root, targetDotWidth);
+        });
+    }
+
     // =========================================================================
     // XML RECEIPT TEMPLATE RENDERER (Shared by Live Preview & Printer Output)
     // =========================================================================
@@ -448,7 +537,8 @@ public static partial class ReceiptBitmapRenderer
         Dictionary<string, string>? ProductCategoryByName,
         bool IsSaleDetailsReport,
         bool IsSecondReceipt,
-        WifiVoucherData? Voucher = null);
+        WifiVoucherData? Voucher = null,
+        StockReportInfo? Stock = null);
 
     private sealed record XmlStyleState(
         double FontSize,
@@ -1216,6 +1306,8 @@ public static partial class ReceiptBitmapRenderer
     private static IEnumerable<object> EvaluateForeach(string expr, XmlRenderContext ctx)
     {
         string clean = expr.Trim().ToLowerInvariant();
+        if (clean.Contains("stock.lines"))
+            return ctx.Stock?.Lines.Cast<object>() ?? [];
         if (clean.Contains("orderlines"))
             return ctx.Order?.Lines.Cast<object>() ?? [];
         if (clean.Contains("paymentlines"))
@@ -1227,6 +1319,12 @@ public static partial class ReceiptBitmapRenderer
     {
         string key = expr.Trim();
         string lower = key.ToLowerInvariant();
+
+        if (loopItem is StockReportLine stockLine)
+        {
+            if (lower.EndsWith(".productname") || lower.EndsWith(".product_name")) return stockLine.ProductName;
+            if (lower.EndsWith(".remaining_qty") || lower.EndsWith(".remainingqty")) return stockLine.RemainingQty;
+        }
 
         if (loopItem is PosOrderLineRecord line)
         {
@@ -1268,6 +1366,11 @@ public static partial class ReceiptBitmapRenderer
             "session.state" => ctx.Session?.State ?? "closed",
             "session.total_sales" => (ctx.SessionOrders?.Sum(o => o.AmountTotal) ?? 0m).ToString("N2", CultureInfo.InvariantCulture),
             "session.report_date" => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            "stock.shop" => ctx.Stock?.Shop ?? ctx.ShopName,
+            "stock.cashier" => ctx.Stock?.Cashier ?? "",
+            "stock.date" => ctx.Stock?.Date ?? DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            "stock.notes" => ctx.Stock?.Notes ?? "",
+            "stock.total_items" => (ctx.Stock?.TotalItems ?? 0).ToString(CultureInfo.InvariantCulture),
             "voucher.code" => ctx.Voucher?.Code ?? "",
             "voucher.duration" => ctx.Voucher?.DurationDisplay ?? "",
             "voucher.hours" => ctx.Voucher?.HoursDisplay ?? "",

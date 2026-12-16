@@ -66,6 +66,11 @@ public class PosSettingsViewModel : INotifyPropertyChanged
     private bool _isToastNotificationsEnabled = true;
     private bool _isWifiVoucherEnabled;
     private bool _isPrintWifiVoucherButtonEnabled;
+    private bool _isWastageStockEnabled;
+    private bool _isWastageRestrictProductsEnabled;
+    private bool _isWastagePrintReceiptEnabled = true;
+    private ReceiptDesignRecord? _selectedWastageReceiptDesign;
+    private string _wastageProductSearchText = string.Empty;
 
     // 13. Numbers first, or products
     private string _numbersFirstOrProducts = "products";
@@ -104,6 +109,12 @@ public class PosSettingsViewModel : INotifyPropertyChanged
     public ObservableCollection<string> AvailableCategoriesToAdd { get; } = [];
 
     public ObservableCollection<ReceiptDesignRecord> ReceiptDesigns { get; } = [];
+
+    public ObservableCollection<WastageSelectableProductItem> FilteredWastageSelectableProducts { get; } = [];
+    private readonly List<WastageSelectableProductItem> _allWastageSelectableProducts = [];
+
+    public ICommand SelectAllWastageProductsCommand { get; }
+    public ICommand ClearAllWastageProductsCommand { get; }
 
     public event Action? NavigateToPaymentMethodsRequested;
     public event Action? NavigateToCategoriesRequested;
@@ -229,6 +240,19 @@ public class PosSettingsViewModel : INotifyPropertyChanged
         NewReceiptDesignCommand = new RelayCommand(_ => CreateNewReceiptDesign());
         SaveReceiptDesignCommand = new RelayCommand(async _ => await SaveReceiptDesignAsync());
         DeleteReceiptDesignCommand = new RelayCommand(async p => await DeleteReceiptDesignAsync(p as ReceiptDesignRecord ?? EditingReceiptDesign));
+
+        SelectAllWastageProductsCommand = new RelayCommand(_ =>
+        {
+            foreach (var item in FilteredWastageSelectableProducts) item.IsSelected = true;
+            OnPropertyChanged(nameof(WastageSelectedCountText));
+            AutoSaveIfLoaded();
+        });
+        ClearAllWastageProductsCommand = new RelayCommand(_ =>
+        {
+            foreach (var item in _allWastageSelectableProducts) item.IsSelected = false;
+            OnPropertyChanged(nameof(WastageSelectedCountText));
+            AutoSaveIfLoaded();
+        });
         LoadDefaultXmlTemplateCommand = new RelayCommand(_ =>
         {
             DesignEditorReceiptXml = GetDefaultXmlForDesign(EditingReceiptDesign);
@@ -732,6 +756,110 @@ public class PosSettingsViewModel : INotifyPropertyChanged
         set { if (_isPrintWifiVoucherButtonEnabled != value) { _isPrintWifiVoucherButtonEnabled = value; OnPropertyChanged(); AutoSaveIfLoaded(); } }
     }
 
+    public bool IsWastageStockEnabled
+    {
+        get => _isWastageStockEnabled;
+        set
+        {
+            if (_isWastageStockEnabled != value)
+            {
+                _isWastageStockEnabled = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(WastageStockDetailsVisibility));
+                AutoSaveIfLoaded();
+            }
+        }
+    }
+
+    public Visibility WastageStockDetailsVisibility =>
+        _isWastageStockEnabled ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool IsWastageRestrictProductsEnabled
+    {
+        get => _isWastageRestrictProductsEnabled;
+        set
+        {
+            if (_isWastageRestrictProductsEnabled != value)
+            {
+                _isWastageRestrictProductsEnabled = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(WastageProductChecklistVisibility));
+                AutoSaveIfLoaded();
+            }
+        }
+    }
+
+    public Visibility WastageProductChecklistVisibility =>
+        (_isWastageStockEnabled && _isWastageRestrictProductsEnabled) ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool IsWastagePrintReceiptEnabled
+    {
+        get => _isWastagePrintReceiptEnabled;
+        set
+        {
+            if (_isWastagePrintReceiptEnabled != value)
+            {
+                _isWastagePrintReceiptEnabled = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(WastageReceiptDesignVisibility));
+                if (_isWastagePrintReceiptEnabled && _selectedWastageReceiptDesign == null && ReceiptDesigns.Count > 0)
+                {
+                    SelectedWastageReceiptDesign =
+                        ReceiptDesigns.FirstOrDefault(d => d.Name.Contains("Remaining Stock", StringComparison.OrdinalIgnoreCase))
+                        ?? ReceiptDesigns[0];
+                }
+                AutoSaveIfLoaded();
+            }
+        }
+    }
+
+    public Visibility WastageReceiptDesignVisibility =>
+        _isWastagePrintReceiptEnabled ? Visibility.Visible : Visibility.Collapsed;
+
+    public ReceiptDesignRecord? SelectedWastageReceiptDesign
+    {
+        get => _selectedWastageReceiptDesign;
+        set
+        {
+            if (_selectedWastageReceiptDesign != value)
+            {
+                _selectedWastageReceiptDesign = value;
+                OnPropertyChanged();
+                AutoSaveIfLoaded();
+            }
+        }
+    }
+
+    public string WastageProductSearchText
+    {
+        get => _wastageProductSearchText;
+        set
+        {
+            if (_wastageProductSearchText != value)
+            {
+                _wastageProductSearchText = value ?? string.Empty;
+                OnPropertyChanged();
+                RefreshWastageProductFilter();
+            }
+        }
+    }
+
+    public string WastageSelectedCountText =>
+        $"{_allWastageSelectableProducts.Count(p => p.IsSelected)} selected";
+
+    private void RefreshWastageProductFilter()
+    {
+        string q = _wastageProductSearchText.Trim();
+        var filtered = string.IsNullOrWhiteSpace(q)
+            ? _allWastageSelectableProducts
+            : _allWastageSelectableProducts.Where(p =>
+                p.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                p.CategoryName.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        FilteredWastageSelectableProducts.Clear();
+        foreach (var item in filtered) FilteredWastageSelectableProducts.Add(item);
+    }
+
     public string NumbersFirstOrProducts
     {
         get => _numbersFirstOrProducts;
@@ -1031,6 +1159,30 @@ public class PosSettingsViewModel : INotifyPropertyChanged
             var companies = await db.LoadAllCompaniesAsync();
             var genSettings = await db.GetGeneralSettingsAsync();
             _mikrotikSettingsForPreview = await db.GetMikroTikSettingsAsync();
+
+            var allProducts = await db.LoadAllProductsAsync();
+            _allWastageSelectableProducts.Clear();
+            foreach (var p in allProducts)
+            {
+                var item = new WastageSelectableProductItem
+                {
+                    ProductKey = p.OdooId ?? (int)p.Id,
+                    Name = p.Name,
+                    CategoryName = string.IsNullOrWhiteSpace(p.InternalCategoryName) ? "All" : p.InternalCategoryName,
+                    PriceDisplay = p.PriceDisplay
+                };
+                item.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(WastageSelectableProductItem.IsSelected))
+                    {
+                        OnPropertyChanged(nameof(WastageSelectedCountText));
+                        AutoSaveIfLoaded();
+                    }
+                };
+                _allWastageSelectableProducts.Add(item);
+            }
+            RefreshWastageProductFilter();
+            OnPropertyChanged(nameof(WastageSelectedCountText));
             CompanyRecord? opCompany = null;
             if (genSettings.DefaultCompanyId.HasValue)
             {
@@ -1174,6 +1326,20 @@ public class PosSettingsViewModel : INotifyPropertyChanged
             IsToastNotificationsEnabled = config.IsToastNotificationsEnabled;
             IsWifiVoucherEnabled = config.IsWifiVoucherEnabled;
             IsPrintWifiVoucherButtonEnabled = config.IsPrintWifiVoucherButtonEnabled;
+            IsWastageStockEnabled = config.IsWastageStockEnabled;
+            IsWastageRestrictProductsEnabled = config.IsWastageRestrictProductsEnabled;
+            IsWastagePrintReceiptEnabled = config.IsWastagePrintReceiptEnabled;
+            var remainingStockDesign =
+                ReceiptDesigns.FirstOrDefault(d => d.Name.Contains("Remaining Stock", StringComparison.OrdinalIgnoreCase))
+                ?? ReceiptDesigns.FirstOrDefault();
+            SelectedWastageReceiptDesign = config.WastageReceiptDesignId.HasValue
+                ? ReceiptDesigns.FirstOrDefault(d => d.Id == config.WastageReceiptDesignId.Value) ?? remainingStockDesign
+                : remainingStockDesign;
+            var allowedSet = config.WastageProductIdsSet;
+            foreach (var item in _allWastageSelectableProducts)
+                item.IsSelected = allowedSet.Contains(item.ProductKey);
+            RefreshWastageProductFilter();
+            OnPropertyChanged(nameof(WastageSelectedCountText));
             NumbersFirstOrProducts = string.IsNullOrWhiteSpace(config.NumbersFirstOrProducts) ? "products" : config.NumbersFirstOrProducts;
             PosLayout = string.IsNullOrWhiteSpace(config.PosLayout) ? "standard" : config.PosLayout;
             PaymentLayout = string.IsNullOrWhiteSpace(config.PaymentLayout) ? "standard" : config.PaymentLayout;
@@ -1251,6 +1417,12 @@ public class PosSettingsViewModel : INotifyPropertyChanged
         _selectedConfig.IsToastNotificationsEnabled = IsToastNotificationsEnabled;
         _selectedConfig.IsWifiVoucherEnabled = IsWifiVoucherEnabled;
         _selectedConfig.IsPrintWifiVoucherButtonEnabled = IsPrintWifiVoucherButtonEnabled;
+        _selectedConfig.IsWastageStockEnabled = IsWastageStockEnabled;
+        _selectedConfig.IsWastageRestrictProductsEnabled = IsWastageRestrictProductsEnabled;
+        _selectedConfig.IsWastagePrintReceiptEnabled = IsWastagePrintReceiptEnabled;
+        _selectedConfig.WastageReceiptDesignId = SelectedWastageReceiptDesign?.Id;
+        _selectedConfig.WastageProductIdsCsv = string.Join(",",
+            _allWastageSelectableProducts.Where(p => p.IsSelected).Select(p => p.ProductKey));
         _selectedConfig.NumbersFirstOrProducts = NumbersFirstOrProducts;
         _selectedConfig.PosLayout = PosLayout;
         _selectedConfig.PaymentLayout = PaymentLayout;
@@ -1310,6 +1482,12 @@ public class PosSettingsViewModel : INotifyPropertyChanged
             await SqliteDatabaseService.Instance.DeleteReceiptDesignAsync(design.Id);
         }
         ReceiptDesigns.Remove(design);
+        if (ReferenceEquals(SelectedWastageReceiptDesign, design))
+        {
+            SelectedWastageReceiptDesign =
+                ReceiptDesigns.FirstOrDefault(d => d.Name.Contains("Remaining Stock", StringComparison.OrdinalIgnoreCase))
+                ?? ReceiptDesigns.FirstOrDefault();
+        }
         EditingReceiptDesign = ReceiptDesigns.FirstOrDefault();
         StatusMessage = $"Deleted Receipt Design \"{design.Name}\"";
         _ = ClearStatusAfterDelayAsync();

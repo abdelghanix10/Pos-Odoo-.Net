@@ -876,6 +876,15 @@ public class OdooSyncService
                             }
                             break;
                         }
+                        case "WASTAGE_STOCK":
+                        {
+                            var payload = JsonSerializer.Deserialize<WastageStockSyncPayload>(nextItem.PayloadJson);
+                            if (payload != null)
+                            {
+                                await PushWastageStockToOdooAsync(config, uid, payload);
+                            }
+                            break;
+                        }
                     }
 
                     await SqliteDatabaseService.Instance.MarkSyncQueueItemCompletedAsync(nextItem.Id);
@@ -1311,6 +1320,228 @@ public class OdooSyncService
         if (!preferLocalSessionId.HasValue) return true;
         var owner = await SqliteDatabaseService.Instance.GetLocalSessionIdByOdooSessionIdAsync(odooSessionId);
         return !owner.HasValue || owner.Value == preferLocalSessionId.Value;
+    }
+
+    private async Task PushWastageStockToOdooAsync(
+        OdooConfigRecord config,
+        int uid,
+        WastageStockSyncPayload payload)
+    {
+        var (execConfig, execUid) = await ResolveExecutionCredentialsAsync(config, uid, payload.UserId, payload.CashierName);
+        config = execConfig;
+        uid = execUid;
+
+        if (payload.Lines.Count == 0) return;
+
+        // 1. Resolve product.product variants for all product templates in the report
+        var tmplIds = payload.Lines
+            .Where(l => l.ProductOdooId.HasValue && l.ProductOdooId.Value > 0)
+            .Select(l => l.ProductOdooId!.Value)
+            .Distinct()
+            .ToArray();
+
+        var variantMap = await ResolveProductVariantsAndTaxesAsync(config, uid, tmplIds);
+        var allVariantIds = variantMap.Values.Select(v => v.VariantId).Distinct().ToArray();
+
+        // 2. Check which variants are actually storable in Odoo (stock.quant only works on storable goods!)
+        var storableVariants = new HashSet<int>();
+        if (allVariantIds.Length > 0)
+        {
+            try
+            {
+                var prodFields = await FilterValidFieldsAsync(config, uid, "product.product",
+                    "id", "type", "detailed_type", "is_storable");
+                using var pDoc = await SearchReadAsync(config, uid, "product.product",
+                    [new object[] { "id", "in", allVariantIds }], prodFields);
+
+                if (pDoc.RootElement.TryGetProperty("result", out var pArr) && pArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var pEl in pArr.EnumerateArray())
+                    {
+                        int pid = GetIntOrDefault(pEl, "id");
+                        string pType = GetStringOrDefault(pEl, "type", GetStringOrDefault(pEl, "detailed_type", "consu"));
+                        bool isStorable = pEl.TryGetProperty("is_storable", out _)
+                            ? GetBoolOrDefault(pEl, "is_storable", false)
+                            : string.Equals(pType, "product", StringComparison.OrdinalIgnoreCase);
+
+                        if (pid > 0 && (isStorable || string.Equals(pType, "product", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            storableVariants.Add(pid);
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        // 3. Resolve the shop company's warehouse stock location (WH/Stock)
+        int? companyId = null;
+        int? pickingTypeId = null;
+        try
+        {
+            var cfgFields = await FilterValidFieldsAsync(config, uid, "pos.config", "id", "company_id", "picking_type_id");
+            if (cfgFields.Contains("company_id") || cfgFields.Contains("picking_type_id"))
+            {
+                var wanted = new List<string> { "id" };
+                if (cfgFields.Contains("company_id")) wanted.Add("company_id");
+                if (cfgFields.Contains("picking_type_id")) wanted.Add("picking_type_id");
+
+                using var cfgDoc = await SearchReadAsync(config, uid, "pos.config",
+                    [new object[] { "id", "=", payload.ConfigOdooId }], wanted.ToArray());
+                if (cfgDoc.RootElement.TryGetProperty("result", out var cArr) &&
+                    cArr.ValueKind == JsonValueKind.Array && cArr.GetArrayLength() > 0)
+                {
+                    var cfgEl = cArr[0];
+                    if (cfgFields.Contains("company_id"))
+                    {
+                        var (cid, _) = GetMany2One(cfgEl, "company_id");
+                        companyId = cid;
+                    }
+                    if (cfgFields.Contains("picking_type_id"))
+                    {
+                        var (ptId, _) = GetMany2One(cfgEl, "picking_type_id");
+                        pickingTypeId = ptId;
+                    }
+                }
+            }
+        }
+        catch { }
+
+        int? stockLocationId = null;
+        try
+        {
+            var whFields = await FilterValidFieldsAsync(config, uid, "stock.warehouse", "id", "code", "lot_stock_id", "company_id");
+            var domain = new List<object>();
+            if (companyId.HasValue && whFields.Contains("company_id"))
+                domain.Add(new object[] { "company_id", "=", companyId.Value });
+            domain.Add(new object[] { "lot_stock_id", "!=", false });
+
+            using var whDoc = await SearchReadAsync(config, uid, "stock.warehouse", domain.ToArray(), whFields);
+            if (whDoc.RootElement.TryGetProperty("result", out var wArr) && wArr.ValueKind == JsonValueKind.Array)
+            {
+                // Prefer the main warehouse (code "WH"), otherwise the first available one
+                JsonElement? chosen = null;
+                foreach (var wEl in wArr.EnumerateArray())
+                {
+                    string code = GetStringOrDefault(wEl, "code", "");
+                    if (string.Equals(code, "WH", StringComparison.OrdinalIgnoreCase))
+                    {
+                        chosen = wEl;
+                        break;
+                    }
+                    chosen ??= wEl;
+                }
+
+                if (chosen.HasValue)
+                {
+                    var (locId, _) = GetMany2One(chosen.Value, "lot_stock_id");
+                    stockLocationId = locId;
+                }
+            }
+        }
+        catch { }
+
+        // Fallback: the POS picking type source location
+        if (!stockLocationId.HasValue && pickingTypeId.HasValue)
+        {
+            try
+            {
+                using var ptDoc = await SearchReadAsync(config, uid, "stock.picking.type",
+                    [new object[] { "id", "=", pickingTypeId.Value }], ["id", "default_location_src_id"]);
+                if (ptDoc.RootElement.TryGetProperty("result", out var ptArr) &&
+                    ptArr.ValueKind == JsonValueKind.Array && ptArr.GetArrayLength() > 0)
+                {
+                    var (locId, _) = GetMany2One(ptArr[0], "default_location_src_id");
+                    stockLocationId = locId;
+                }
+            }
+            catch { }
+        }
+
+        if (stockLocationId.HasValue)
+        {
+            var quantFields = await GetAvailableFieldsAsync(config, uid, "stock.quant");
+            string inventoryName = string.IsNullOrWhiteSpace(payload.PosConfigName)
+                ? $"Product Quantity Updated ({payload.CreatedAt:yyyy-MM-dd HH:mm})"
+                : $"Product Quantity Updated ({payload.PosConfigName} - {payload.CreatedAt:yyyy-MM-dd HH:mm})";
+            bool appliedAny = false;
+
+            foreach (var line in payload.Lines)
+            {
+                int? variantId = null;
+                if (line.ProductOdooId.HasValue && variantMap.TryGetValue(line.ProductOdooId.Value, out var vInfo))
+                    variantId = vInfo.VariantId;
+                else if (line.ProductOdooId.HasValue && line.ProductOdooId.Value > 0)
+                    variantId = line.ProductOdooId.Value;
+
+                // Skip non-storable consumables & services (Odoo forbids stock.quant on them)
+                if (!variantId.HasValue || variantId.Value <= 0 || !storableVariants.Contains(variantId.Value))
+                    continue;
+
+                int quantId = 0;
+                using (var qSearch = await SearchReadAsync(
+                    config, uid, "stock.quant",
+                    [
+                        new object[] { "product_id", "=", variantId.Value },
+                        new object[] { "location_id", "=", stockLocationId.Value }
+                    ],
+                    ["id"], 1))
+                {
+                    if (qSearch.RootElement.TryGetProperty("result", out var qArr) &&
+                        qArr.ValueKind == JsonValueKind.Array && qArr.GetArrayLength() > 0)
+                    {
+                        quantId = GetIntOrDefault(qArr[0], "id");
+                    }
+                }
+
+                var qVals = new Dictionary<string, object>
+                {
+                    ["inventory_quantity"] = (double)line.RemainingQty
+                };
+                if (quantFields.Count == 0 || quantFields.Contains("inventory_date"))
+                    qVals["inventory_date"] = payload.CreatedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+                if (quantId > 0)
+                {
+                    using var _ = await ExecuteKwAsync(
+                        config, uid, "stock.quant", "write",
+                        [new[] { quantId }, qVals],
+                        new { context = new { inventory_mode = true } });
+                }
+                else
+                {
+                    qVals["product_id"] = variantId.Value;
+                    qVals["location_id"] = stockLocationId.Value;
+                    using var cQuantDoc = await ExecuteKwAsync(
+                        config, uid, "stock.quant", "create",
+                        [qVals],
+                        new { context = new { inventory_mode = true } });
+                    if (cQuantDoc.RootElement.TryGetProperty("result", out var qRes))
+                    {
+                        if (qRes.ValueKind == JsonValueKind.Number) quantId = qRes.GetInt32();
+                        else if (qRes.ValueKind == JsonValueKind.Array && qRes.GetArrayLength() > 0) quantId = qRes[0].GetInt32();
+                    }
+                }
+
+                if (quantId > 0)
+                {
+                    // Pass inventory_name so Odoo records the adjustment under
+                    // Inventory > Reporting > Moves History with a readable reference.
+                    using var _ = await ExecuteKwAsync(
+                        config, uid, "stock.quant", "action_apply_inventory",
+                        [new[] { quantId }],
+                        new { context = new { inventory_name = inventoryName, inventory_mode = true } });
+                    appliedAny = true;
+                }
+            }
+
+            if (appliedAny)
+            {
+                try { await FetchAndSaveInventoryMovesHistoryAsync(config); } catch { }
+            }
+        }
+
+        await SqliteDatabaseService.Instance.MarkWastageReportSyncedAsync(payload.LocalReportId);
     }
 
     private async Task<Dictionary<int, (int VariantId, List<int> TaxIds)>> ResolveProductVariantsAndTaxesAsync(
@@ -3641,11 +3872,8 @@ public class OdooSyncService
 
             using var posProductDoc = await SearchReadAsync(
                 config, uid, "product.template",
-                [
-                    new object[] { "active", "=", true },
-                    new object[] { "available_in_pos", "=", true }
-                ],
-                ["id"], 500);
+                [new object[] { "active", "=", true }],
+                ["id"]);
 
             if (posProductDoc.RootElement.TryGetProperty("result", out var posProducts))
             {
@@ -3704,10 +3932,7 @@ public class OdooSyncService
 
         using var prodDoc = await SearchReadAsync(
             config, uid, "product.template",
-            [
-                new object[] { "active", "=", true },
-                new object[] { "available_in_pos", "=", true }
-            ],
+            [new object[] { "active", "=", true }],
             prodFields
         );
 
@@ -4309,6 +4534,66 @@ public class OdooSyncService
     }
 
     // =========================================================================
+    // 13. INVENTORY MOVES HISTORY (stock.move)
+    // =========================================================================
+    public async Task<int> FetchAndSaveInventoryMovesHistoryAsync(OdooConfigRecord? overrideConfig = null)
+    {
+        var config = overrideConfig ?? await SqliteDatabaseService.Instance.GetOdooConfigAsync();
+        int uid = await EnsureAuthenticatedUidAsync(config);
+
+        var fields = await FilterValidFieldsAsync(config, uid, "stock.move",
+            "id", "date", "reference", "product_id", "location_id", "location_dest_id",
+            "quantity", "product_uom_qty", "product_uom", "state");
+
+        using var doc = await ExecuteKwAsync(
+            config, uid, "stock.move", "search_read",
+            [new object[] { "state", "=", "done" }],
+            new
+            {
+                fields,
+                limit = 300,
+                order = "id desc",
+                context = new { bin_size = false }
+            });
+
+        var moves = new List<InventoryMoveHistoryRecord>();
+        if (doc.RootElement.TryGetProperty("result", out var resultList) && resultList.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in resultList.EnumerateArray())
+            {
+                int moveId = GetIntOrDefault(item, "id");
+                if (moveId <= 0) continue;
+
+                var (productId, productName) = GetMany2One(item, "product_id");
+                var (_, fromLocation) = GetMany2One(item, "location_id");
+                var (_, toLocation) = GetMany2One(item, "location_dest_id");
+                var (_, uomName) = GetMany2One(item, "product_uom");
+
+                decimal qty = fields.Contains("quantity")
+                    ? GetDecimalOrDefault(item, "quantity", 0m)
+                    : GetDecimalOrDefault(item, "product_uom_qty", 0m);
+
+                moves.Add(new InventoryMoveHistoryRecord
+                {
+                    OdooId = moveId,
+                    MoveDate = GetDateTimeOrNull(item, "date"),
+                    Reference = GetStringOrDefault(item, "reference", ""),
+                    ProductOdooId = productId,
+                    ProductName = productName,
+                    FromLocation = fromLocation,
+                    ToLocation = toLocation,
+                    Quantity = qty,
+                    UomName = string.IsNullOrWhiteSpace(uomName) ? "Units" : uomName,
+                    State = GetStringOrDefault(item, "state", "done")
+                });
+            }
+        }
+
+        await SqliteDatabaseService.Instance.UpsertInventoryMovesHistoryAsync(moves);
+        return moves.Count;
+    }
+
+    // =========================================================================
     // MASTER SYNCHRONIZATION PIPELINE (FLUSHES OFFLINE QUEUE + PULLS 12 MODELS)
     // =========================================================================
     public async Task<SyncAllSummary> SyncAllFromOdooAsync(
@@ -4391,6 +4676,9 @@ public class OdooSyncService
         Report(12, "Payments", "Reconciling POS Payments (pos.payment)...");
         await SqliteDatabaseService.Instance.UpsertOdooPaymentsAsync(payments);
         await SqliteDatabaseService.Instance.UpdatePaymentSyncStatusAsync(now, $"Payments: {payments.Count}");
+
+        // Optional cache warm-up for the Dashboard Inventory Tracking page.
+        try { await FetchAndSaveInventoryMovesHistoryAsync(config); } catch { }
 
         var retentionSettings = await SqliteDatabaseService.Instance.GetGeneralSettingsAsync();
         if (retentionSettings.AutoPurgeOldDataEnabled)

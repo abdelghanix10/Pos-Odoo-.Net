@@ -364,6 +364,7 @@ public partial class MainShellView : UserControl
         await CompaniesViewControl.ReloadCompaniesFromDatabaseAsync(resetDetailView: false);
         await PaymentMethodsViewControl.ReloadPaymentMethodsFromDatabaseAsync(resetDetailView: false);
         await DashboardViewControl.ReloadConfigsFromDatabaseAsync();
+        await InventoryTrackingViewControl.ReloadAsync();
         await SessionsViewControl.ReloadSessionsFromDatabaseAsync(resetDetailView: false);
         await OrdersViewControl.ReloadOrdersFromDatabaseAsync(resetDetailView: false);
         await PaymentsViewControl.ReloadPaymentsFromDatabaseAsync(resetDetailView: false);
@@ -447,6 +448,7 @@ public partial class MainShellView : UserControl
         SectionAdminHeader.Visibility = labelVis;
 
         DashboardLabel.Visibility = labelVis;
+        InventoryTrackingLabel.Visibility = labelVis;
         SessionsLabel.Visibility = labelVis;
         OrdersLabel.Visibility = labelVis;
         PaymentsLabel.Visibility = labelVis;
@@ -476,6 +478,7 @@ public partial class MainShellView : UserControl
     // 2. PRIMARY NAVIGATION (ALWAYS RESETS OPEN DETAIL PAGES BACK TO MAIN VIEW)
     // =========================================================================
     private void NavDashboard_Click(object sender, RoutedEventArgs e) => SwitchToDashboard();
+    private void NavInventoryTracking_Click(object sender, RoutedEventArgs e) => SwitchToInventoryTracking();
     private void NavSessions_Click(object sender, RoutedEventArgs e) => SwitchToSessions();
     private void NavOrders_Click(object sender, RoutedEventArgs e) => SwitchToOrders();
     private void NavPayments_Click(object sender, RoutedEventArgs e) => SwitchToPayments();
@@ -494,6 +497,7 @@ public partial class MainShellView : UserControl
     private void HideAllMainViews()
     {
         DashboardViewControl.Visibility = Visibility.Collapsed;
+        InventoryTrackingViewControl.Visibility = Visibility.Collapsed;
         SettingsViewPanel.Visibility = Visibility.Collapsed;
         PosSettingsViewControl.Visibility = Visibility.Collapsed;
         CompaniesViewControl.Visibility = Visibility.Collapsed;
@@ -518,14 +522,14 @@ public partial class MainShellView : UserControl
 
         Button[] allButtons =
         [
-            NavDashboardBtn, NavSessionsBtn, NavOrdersBtn, NavPaymentsBtn, NavPaymentMethodsBtn,
+            NavDashboardBtn, NavInventoryTrackingBtn, NavSessionsBtn, NavOrdersBtn, NavPaymentsBtn, NavPaymentMethodsBtn,
             NavProductsBtn, NavCombosBtn, NavCategoriesBtn, NavAttributesBtn, NavProductTagsBtn,
             NavCompaniesBtn, NavUsersBtn, NavPosSettingsBtn, NavReceiptDesignsBtn, NavSettingsBtn
         ];
 
         TextBlock[] allLabels =
         [
-            DashboardLabel, SessionsLabel, OrdersLabel, PaymentsLabel, PaymentMethodsLabel,
+            DashboardLabel, InventoryTrackingLabel, SessionsLabel, OrdersLabel, PaymentsLabel, PaymentMethodsLabel,
             ProductsLabel, CombosLabel, CategoriesLabel, AttributesLabel, ProductTagsLabel,
             CompaniesLabel, UsersLabel, PosSettingsLabel, ReceiptDesignsLabel, SettingsLabel
         ];
@@ -543,6 +547,14 @@ public partial class MainShellView : UserControl
         DashboardViewControl.Visibility = Visibility.Visible;
         SetActiveSidebarButton(NavDashboardBtn, DashboardLabel);
         _ = DashboardViewControl.ReloadConfigsFromDatabaseAsync();
+    }
+
+    public void SwitchToInventoryTracking()
+    {
+        HideAllMainViews();
+        InventoryTrackingViewControl.Visibility = Visibility.Visible;
+        SetActiveSidebarButton(NavInventoryTrackingBtn, InventoryTrackingLabel);
+        _ = InventoryTrackingViewControl.ReloadAsync();
     }
 
     public void SwitchToSessions(string? shopFilter = null)

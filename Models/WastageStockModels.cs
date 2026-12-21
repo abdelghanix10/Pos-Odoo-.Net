@@ -1,6 +1,8 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Media.Imaging;
 
 namespace OdooPosLogin;
@@ -121,6 +123,7 @@ public class LocalProductStockRecord
     public long Id { get; set; }
     public long ProductLocalId { get; set; }
     public int? ProductOdooId { get; set; }
+    public long? ReportId { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public decimal CurrentStock { get; set; }
     public string UomName { get; set; } = "Units";
@@ -133,8 +136,43 @@ public class LocalProductStockRecord
     public bool HasImage => ImageBitmap != null;
     public bool HasNoImage => ImageBitmap == null;
     public string StockDisplay => $"{CurrentStock:0.##} {UomName}";
-    public string UpdatedAtDisplay => UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss");
+    public string UpdatedAtDisplay => UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+    public string UpdatedTimeDisplay => UpdatedAt.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     public string SyncStatusText => IsSynced ? "Synced" : "Pending";
+}
+
+public class LocalStockDayGroup : INotifyPropertyChanged
+{
+    private bool _isExpanded = true;
+
+    public DateTime Date { get; init; }
+    public string DayTitle { get; init; } = string.Empty;
+    public ObservableCollection<LocalProductStockRecord> Items { get; } = [];
+
+    public int Count => Items.Count;
+    public string CountDisplay => Count == 1 ? "1 entry" : $"{Count} entries";
+
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (_isExpanded != value)
+            {
+                _isExpanded = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(Chevron));
+                OnPropertyChanged(nameof(ItemsVisibility));
+            }
+        }
+    }
+
+    public string Chevron => _isExpanded ? "▾" : "▸";
+    public Visibility ItemsVisibility => _isExpanded ? Visibility.Visible : Visibility.Collapsed;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string? propName = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propName));
 }
 
 public class InventoryMoveHistoryRecord

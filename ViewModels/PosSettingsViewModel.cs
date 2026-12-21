@@ -1162,7 +1162,7 @@ public class PosSettingsViewModel : INotifyPropertyChanged
 
             var allProducts = await db.LoadAllProductsAsync();
             _allWastageSelectableProducts.Clear();
-            foreach (var p in allProducts)
+            foreach (var p in allProducts.Where(x => x.TrackInventory))
             {
                 var item = new WastageSelectableProductItem
                 {

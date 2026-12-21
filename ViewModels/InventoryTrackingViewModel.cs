@@ -1,29 +1,24 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 
 namespace OdooPosLogin.ViewModels;
 
 public partial class InventoryTrackingViewModel : ViewModelBase
 {
     private readonly List<LocalProductStockRecord> _allLocalStocks = [];
-    private readonly List<InventoryMoveHistoryRecord> _allMoves = [];
 
-    public ObservableCollection<LocalProductStockRecord> LocalStocks { get; } = [];
-    public ObservableCollection<InventoryMoveHistoryRecord> Moves { get; } = [];
-
-    [ObservableProperty]
-    private bool _isLocalStockTabSelected = true;
+    public ObservableCollection<LocalStockDayGroup> DayGroups { get; } = [];
 
     [ObservableProperty]
     private string _localStockSearchText = string.Empty;
 
     [ObservableProperty]
-    private string _movesSearchText = string.Empty;
-
-    [ObservableProperty]
-    private bool _isSyncingMoves;
+    private int _filteredEntriesCount;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -31,40 +26,25 @@ public partial class InventoryTrackingViewModel : ViewModelBase
     [ObservableProperty]
     private string _lastLocalUpdateText = "No stock counts yet";
 
-    public Visibility LocalStockTabVisibility =>
-        _isLocalStockTabSelected ? Visibility.Visible : Visibility.Collapsed;
-
-    public Visibility MovesTabVisibility =>
-        _isLocalStockTabSelected ? Visibility.Collapsed : Visibility.Visible;
-
     public string LocalStockCountText =>
-        _allLocalStocks.Count == 1 ? "1 product tracked" : $"{_allLocalStocks.Count} products tracked";
+        _filteredEntriesCount == 1 ? "1 entry" : $"{_filteredEntriesCount} entries";
 
-    public string MovesCountText =>
-        _allMoves.Count == 1 ? "1 stock move" : $"{_allMoves.Count} stock moves";
-
-    public string SyncButtonText => _isSyncingMoves ? "Syncing..." : "↻ Sync from Odoo";
-
-    partial void OnIsLocalStockTabSelectedChanged(bool value)
-    {
-        OnPropertyChanged(nameof(LocalStockTabVisibility));
-        OnPropertyChanged(nameof(MovesTabVisibility));
-    }
+    public bool HasNoLocalStocks => DayGroups.Count == 0;
+    public bool HasLocalStocks => DayGroups.Count > 0;
 
     partial void OnLocalStockSearchTextChanged(string value) => ApplyLocalStockFilter();
 
-    partial void OnMovesSearchTextChanged(string value) => ApplyMovesFilter();
-
-    partial void OnIsSyncingMovesChanged(bool value)
+    partial void OnFilteredEntriesCountChanged(int value)
     {
-        OnPropertyChanged(nameof(SyncButtonText));
+        OnPropertyChanged(nameof(LocalStockCountText));
     }
 
     [RelayCommand]
-    private void ShowLocalStockTab() => IsLocalStockTabSelected = true;
-
-    [RelayCommand]
-    private void ShowMovesTab() => IsLocalStockTabSelected = false;
+    private void ToggleDayGroup(LocalStockDayGroup? group)
+    {
+        if (group != null)
+            group.IsExpanded = !group.IsExpanded;
+    }
 
     [RelayCommand]
     private async Task RefreshAsync()
@@ -84,14 +64,6 @@ public partial class InventoryTrackingViewModel : ViewModelBase
             _allLocalStocks.AddRange(stocks);
             ApplyLocalStockFilter();
 
-            var moves = await SqliteDatabaseService.Instance.LoadInventoryMovesHistoryAsync();
-            _allMoves.Clear();
-            _allMoves.AddRange(moves);
-            ApplyMovesFilter();
-
-            OnPropertyChanged(nameof(LocalStockCountText));
-            OnPropertyChanged(nameof(MovesCountText));
-
             var latest = stocks
                 .Select(s => (DateTime?)s.UpdatedAt)
                 .OrderByDescending(d => d)
@@ -103,32 +75,11 @@ public partial class InventoryTrackingViewModel : ViewModelBase
         catch (Exception ex)
         {
             ErrorMessage = ex.Message;
+            StatusMessage = $"Failed to load stock levels: {ex.Message}";
         }
         finally
         {
             IsBusy = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task SyncMovesHistoryAsync()
-    {
-        if (IsSyncingMoves) return;
-        IsSyncingMoves = true;
-        StatusMessage = "Fetching stock moves from Odoo...";
-        try
-        {
-            int count = await OdooSyncService.Instance.FetchAndSaveInventoryMovesHistoryAsync();
-            await ReloadAsync();
-            StatusMessage = $"Synced {count} stock move{(count == 1 ? "" : "s")} from Odoo.";
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Sync failed: {ex.Message}";
-        }
-        finally
-        {
-            IsSyncingMoves = false;
         }
     }
 
@@ -141,27 +92,122 @@ public partial class InventoryTrackingViewModel : ViewModelBase
             source = source.Where(s =>
                 s.ProductName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                 s.PosConfigName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                s.CashierName.Contains(q, StringComparison.OrdinalIgnoreCase));
+                s.CashierName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                s.UpdatedAtDisplay.Contains(q, StringComparison.OrdinalIgnoreCase));
         }
 
-        LocalStocks.Clear();
-        foreach (var item in source) LocalStocks.Add(item);
+        var filtered = source
+            .OrderByDescending(s => s.UpdatedAt)
+            .ThenByDescending(s => s.Id)
+            .ToList();
+
+        DayGroups.Clear();
+        foreach (var grp in filtered.GroupBy(s => s.UpdatedAt.Date).OrderByDescending(g => g.Key))
+        {
+            var dayGroup = new LocalStockDayGroup
+            {
+                Date = grp.Key,
+                DayTitle = FormatDayTitle(grp.Key),
+                IsExpanded = true
+            };
+            foreach (var item in grp)
+                dayGroup.Items.Add(item);
+
+            DayGroups.Add(dayGroup);
+        }
+
+        FilteredEntriesCount = filtered.Count;
+        OnPropertyChanged(nameof(HasNoLocalStocks));
+        OnPropertyChanged(nameof(HasLocalStocks));
     }
 
-    private void ApplyMovesFilter()
+    private static string FormatDayTitle(DateTime date)
     {
-        string q = MovesSearchText.Trim();
-        IEnumerable<InventoryMoveHistoryRecord> source = _allMoves;
-        if (!string.IsNullOrWhiteSpace(q))
+        DateTime d = date.Date;
+        if (d == DateTime.Today)
+            return $"Today — {d.ToString("dddd, MMM d, yyyy", CultureInfo.InvariantCulture)}";
+        if (d == DateTime.Today.AddDays(-1))
+            return $"Yesterday — {d.ToString("dddd, MMM d, yyyy", CultureInfo.InvariantCulture)}";
+        return d.ToString("dddd, MMM d, yyyy", CultureInfo.InvariantCulture);
+    }
+
+    [RelayCommand]
+    private async Task ExportExcelAsync()
+    {
+        if (DayGroups.Count == 0)
         {
-            source = source.Where(m =>
-                m.ProductName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                m.Reference.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                m.FromLocation.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                m.ToLocation.Contains(q, StringComparison.OrdinalIgnoreCase));
+            StatusMessage = "No stock entries to export.";
+            return;
         }
 
-        Moves.Clear();
-        foreach (var item in source) Moves.Add(item);
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export Local Stock Levels to Excel",
+            Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+            FileName = $"LocalStockLevels_{DateTime.Now:yyyy-MM-dd}.xlsx",
+            DefaultExt = ".xlsx"
+        };
+
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            var snapshot = DayGroups.ToList();
+            StatusMessage = "Exporting Excel file...";
+            await Task.Run(() => InventoryExportService.ExportLocalStockToExcel(dialog.FileName, snapshot));
+            StatusMessage = $"Exported Excel: {System.IO.Path.GetFileName(dialog.FileName)}";
+
+            if (MessageBox.Show(
+                    $"Excel file saved successfully:\n{dialog.FileName}\n\nOpen it now?",
+                    "Export Complete", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+            {
+                Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Excel export failed: {ex.Message}";
+            MessageBox.Show($"Failed to export Excel file:\n\n{ex.Message}", "Export Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportPdfAsync()
+    {
+        if (DayGroups.Count == 0)
+        {
+            StatusMessage = "No stock entries to export.";
+            return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export Local Stock Levels to PDF",
+            Filter = "PDF Document (*.pdf)|*.pdf",
+            FileName = $"LocalStockLevels_{DateTime.Now:yyyy-MM-dd}.pdf",
+            DefaultExt = ".pdf"
+        };
+
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            var snapshot = DayGroups.ToList();
+            StatusMessage = "Generating PDF report...";
+            await Task.Run(() => InventoryExportService.ExportLocalStockToPdf(dialog.FileName, snapshot));
+            StatusMessage = $"Exported PDF: {System.IO.Path.GetFileName(dialog.FileName)}";
+
+            if (MessageBox.Show(
+                    $"PDF file saved successfully:\n{dialog.FileName}\n\nOpen it now?",
+                    "Export Complete", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+            {
+                Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"PDF export failed: {ex.Message}";
+            MessageBox.Show($"Failed to export PDF file:\n\n{ex.Message}", "Export Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 }

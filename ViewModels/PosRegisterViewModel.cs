@@ -3211,11 +3211,16 @@ public partial class PosRegisterViewModel : ViewModelBase
         if (existing == null)
         {
             int cfgId = CurrentConfig?.OdooId ?? 1;
-            existing = new PosDraftOrder(tabNum, cfgId, _nextOrderSeq++, _deviceDigit)
+            int seq = _nextOrderSeq++;
+            existing = new PosDraftOrder(tabNum, cfgId, seq, _deviceDigit)
             {
                 DatabaseOrderId = target.IsDraft ? target.Id : null,
                 Uuid = target.IsDraft ? target.Uuid : Guid.NewGuid().ToString(),
-                OrderRef = !string.IsNullOrWhiteSpace(target.PosReference) ? target.PosReference : $"{DateTime.Now.Year % 100:D2}{_deviceDigit}-{cfgId}-{_nextOrderSeq:D6}",
+                // Only a draft keeps its stored reference. A synced/paid order already owns
+                // that reference in Odoo, so a new local draft must take a fresh one.
+                OrderRef = target.IsDraft && !string.IsNullOrWhiteSpace(target.PosReference)
+                    ? target.PosReference
+                    : $"{DateTime.Now.Year % 100:D2}{_deviceDigit}-{cfgId}-{seq:D6}",
                 CustomerName = target.CustomerName,
                 Note = target.Note
             };
@@ -4094,7 +4099,7 @@ public partial class PosRegisterViewModel : ViewModelBase
     public void UpdateWastageViewportWidth(double viewportWidth)
     {
         if (viewportWidth <= 180.0) return;
-        int cols = Math.Max(2, (int)Math.Floor((viewportWidth - 16.0) / 170.0));
+        int cols = Math.Max(2, (int)Math.Floor((viewportWidth - 16.0) / 145.0));
         if (WastageGridColumns != cols)
             WastageGridColumns = cols;
     }
@@ -4116,7 +4121,7 @@ public partial class PosRegisterViewModel : ViewModelBase
 
     private void RefreshWastageAvailableProducts()
     {
-        IEnumerable<ProductRecord> source = _allInventoryProducts;
+        IEnumerable<ProductRecord> source = _allInventoryProducts.Where(p => p.TrackInventory);
 
         if (CurrentConfig?.IsWastageRestrictProductsEnabled == true)
         {
@@ -4442,6 +4447,19 @@ public partial class PosRegisterViewModel : ViewModelBase
         await OdooSyncService.Instance.ProcessPendingQueueAsync();
         await ReloadCatalogAsync();
         await ReloadPaymentMethodsForShopAsync();
+
+        // Re-derive the order sequence from the freshly synced orders. The Math.Max
+        // guard keeps active draft tabs from ever regressing to a lower number.
+        if (CurrentConfig != null)
+        {
+            var (nextSeq, deviceDigit) = await SqliteDatabaseService.Instance.GetNextOrderSequenceForShopAsync(
+                CurrentConfig.Name,
+                CurrentConfig.OdooId,
+                CurrentConfig.CurrentSessionId);
+            _nextOrderSeq = Math.Max(_nextOrderSeq, nextSeq);
+            _deviceDigit = deviceDigit;
+        }
+
         await ReloadInPosOrdersAsync();
         await RefreshPendingSyncCountAsync();
         ShowPosToast("POS data reloaded.");

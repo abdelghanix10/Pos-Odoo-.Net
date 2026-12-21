@@ -816,7 +816,7 @@ public class SqliteDatabaseService
 
             CREATE TABLE IF NOT EXISTS LocalProductStocks (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                ProductLocalId INTEGER NOT NULL UNIQUE,
+                ProductLocalId INTEGER NOT NULL,
                 ProductOdooId INTEGER,
                 ProductName TEXT NOT NULL,
                 CurrentStock REAL DEFAULT 0.0,
@@ -824,11 +824,14 @@ public class SqliteDatabaseService
                 PosConfigName TEXT DEFAULT '',
                 CashierName TEXT DEFAULT '',
                 UpdatedAt TEXT NOT NULL,
-                IsSynced INTEGER DEFAULT 0
+                IsSynced INTEGER DEFAULT 0,
+                ReportId INTEGER
             );
 
             CREATE INDEX IF NOT EXISTS IX_LocalProductStocks_UpdatedAt
                 ON LocalProductStocks(UpdatedAt DESC);
+            CREATE INDEX IF NOT EXISTS IX_LocalProductStocks_ProductLocalId
+                ON LocalProductStocks(ProductLocalId);
 
             CREATE TABLE IF NOT EXISTS InventoryMovesHistory (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -957,7 +960,8 @@ public class SqliteDatabaseService
             "ALTER TABLE PosConfigs ADD COLUMN IsWastageRestrictProductsEnabled INTEGER DEFAULT 0;",
             "ALTER TABLE PosConfigs ADD COLUMN WastageProductIdsCsv TEXT DEFAULT '';",
             "ALTER TABLE PosConfigs ADD COLUMN IsWastagePrintReceiptEnabled INTEGER DEFAULT 1;",
-            "ALTER TABLE PosConfigs ADD COLUMN WastageReceiptDesignId INTEGER;"
+            "ALTER TABLE PosConfigs ADD COLUMN WastageReceiptDesignId INTEGER;",
+            "ALTER TABLE LocalProductStocks ADD COLUMN ReportId INTEGER;"
         ];
 
         foreach (string sql in migrations)
@@ -970,6 +974,64 @@ public class SqliteDatabaseService
             }
             catch { }
         }
+
+        // One-time migration: rebuild LocalProductStocks without UNIQUE(ProductLocalId)
+        // so every stock count entry is preserved as history instead of overwriting.
+        try
+        {
+            string? localStocksSql = null;
+            using (var schemaCmd = connection.CreateCommand())
+            {
+                schemaCmd.CommandText = "SELECT sql FROM sqlite_master WHERE type='table' AND name='LocalProductStocks';";
+                localStocksSql = schemaCmd.ExecuteScalar() as string;
+            }
+
+            if (!string.IsNullOrWhiteSpace(localStocksSql) &&
+                localStocksSql.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase))
+            {
+                using var migrateCmd = connection.CreateCommand();
+                migrateCmd.CommandText = """
+                    CREATE TABLE LocalProductStocks_new (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ProductLocalId INTEGER NOT NULL,
+                        ProductOdooId INTEGER,
+                        ProductName TEXT NOT NULL,
+                        CurrentStock REAL DEFAULT 0.0,
+                        UomName TEXT DEFAULT 'Units',
+                        PosConfigName TEXT DEFAULT '',
+                        CashierName TEXT DEFAULT '',
+                        UpdatedAt TEXT NOT NULL,
+                        IsSynced INTEGER DEFAULT 0,
+                        ReportId INTEGER
+                    );
+                    INSERT INTO LocalProductStocks_new
+                        (Id, ProductLocalId, ProductOdooId, ProductName, CurrentStock, UomName, PosConfigName, CashierName, UpdatedAt, IsSynced, ReportId)
+                    SELECT
+                        Id, ProductLocalId, ProductOdooId, ProductName, CurrentStock, UomName, PosConfigName, CashierName, UpdatedAt, IsSynced, ReportId
+                    FROM LocalProductStocks;
+                    DROP TABLE LocalProductStocks;
+                    ALTER TABLE LocalProductStocks_new RENAME TO LocalProductStocks;
+                    CREATE INDEX IF NOT EXISTS IX_LocalProductStocks_UpdatedAt
+                        ON LocalProductStocks(UpdatedAt DESC);
+                    CREATE INDEX IF NOT EXISTS IX_LocalProductStocks_ProductLocalId
+                        ON LocalProductStocks(ProductLocalId);
+                    CREATE INDEX IF NOT EXISTS IX_LocalProductStocks_ReportId
+                        ON LocalProductStocks(ReportId);
+                    """;
+                migrateCmd.ExecuteNonQuery();
+            }
+        }
+        catch { }
+
+        // ReportId index is created here, after the column is guaranteed to exist
+        // (the schema script above runs before the ALTER TABLE migration adds it).
+        try
+        {
+            using var idxCmd = connection.CreateCommand();
+            idxCmd.CommandText = "CREATE INDEX IF NOT EXISTS IX_LocalProductStocks_ReportId ON LocalProductStocks(ReportId);";
+            idxCmd.ExecuteNonQuery();
+        }
+        catch { }
 
         // Seed default Receipt Designs if table is empty
         using (var checkDesignsCmd = connection.CreateCommand())
@@ -2629,7 +2691,12 @@ public class SqliteDatabaseService
                    ls.UpdatedAt
             FROM Products p
             LEFT JOIN PosCategories c ON p.PosCategoryId = c.OdooId
-            LEFT JOIN LocalProductStocks ls ON p.Id = ls.ProductLocalId
+            LEFT JOIN LocalProductStocks ls ON ls.Id = (
+                SELECT Id FROM LocalProductStocks
+                WHERE ProductLocalId = p.Id
+                ORDER BY UpdatedAt DESC, Id DESC
+                LIMIT 1
+            )
             ORDER BY CASE WHEN COALESCE(p.HasCustomOrder, 0) = 1 THEN p.DisplayOrder ELSE p.PosSequence END ASC,
                      p.DisplayOrder ASC, p.Name ASC, COALESCE(p.OdooId, p.Id) ASC;
             """;
@@ -3912,14 +3979,21 @@ public class SqliteDatabaseService
             .ToList();
     }
 
+    // Fixed device digit for this desktop app. It is deliberately NOT copied from
+    // Odoo Web POS orders: the desktop app is its own device, so its
+    // pos_reference / tracking_number values can never collide with the web POS.
+    //
+    // 4 is the only digit with zero references in the existing PosOrders data
+    // (2, 8 and 9 are all live in the last 30 days; 3, 6 and 9 dominate 2026).
+    // Change this only after checking that the new digit is unused.
+    private const int DesktopDeviceDigit = 4;
+
     public async Task<(int NextSequence, int DeviceDigit)> GetNextOrderSequenceForShopAsync(
         string shopName,
         int configOdooId,
         int? sessionOdooId = null)
     {
         int maxSeq = 0;
-        int detectedDeviceDigit = 2; // Matches Odoo 20's "262-1-000001" / "2001" device identifier when present
-        bool deviceFound = false;
 
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
@@ -3928,22 +4002,29 @@ public class SqliteDatabaseService
         cmd.CommandText = """
             SELECT Name, PosReference, TrackingNumber
             FROM PosOrders
-            WHERE PosConfigName = @shop
-               OR (@sessId IS NOT NULL AND (SessionOdooId = @sessId OR SessionId = @sessId))
-               OR PosReference LIKE @cfgPattern
-            ORDER BY COALESCE(OdooId, Id) DESC
-            LIMIT 50;
+            WHERE (PosConfigName = @shop OR (@sessId IS NOT NULL AND SessionOdooId = @sessId))
+              AND (COALESCE(IsSynced, 1) = 0 OR LOWER(COALESCE(State, 'paid')) IN ('draft', 'ongoing', 'new'))
+
+            UNION ALL
+
+            SELECT Name, PosReference, TrackingNumber
+            FROM (
+                SELECT Name, PosReference, TrackingNumber
+                FROM PosOrders
+                WHERE PosConfigName = @shop
+                   OR (@sessId IS NOT NULL AND SessionOdooId = @sessId)
+                ORDER BY COALESCE(DateOrder, '') DESC, COALESCE(OdooId, 0) DESC, Id DESC
+                LIMIT 100
+            );
             """;
         cmd.Parameters.AddWithValue("@shop", shopName ?? "");
         cmd.Parameters.AddWithValue("@sessId", (object?)sessionOdooId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@cfgPattern", $"%-{configOdooId}-%");
 
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
             string name = reader.IsDBNull(0) ? "" : reader.GetString(0);
             string posRef = reader.IsDBNull(1) ? "" : reader.GetString(1);
-            string trackNum = reader.IsDBNull(2) ? "" : reader.GetString(2);
 
             // 1. Parse sequence from Name (e.g. "Furniture Shop - 000002" -> 2)
             int dashIdx = name.LastIndexOf('-');
@@ -3956,47 +4037,20 @@ public class SqliteDatabaseService
                 }
             }
 
-            // 2. Parse sequence and device digit from PosReference (e.g. "262-1-000002")
+            // 2. Parse sequence from PosReference (e.g. "262-1-000002")
             if (!string.IsNullOrWhiteSpace(posRef))
             {
                 string[] parts = posRef.Split('-', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                if (parts.Length >= 3)
+                if (parts.Length >= 3 &&
+                    int.TryParse(parts[^1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int refSeq) &&
+                    refSeq > maxSeq)
                 {
-                    if (int.TryParse(parts[^1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int refSeq) && refSeq > maxSeq)
-                    {
-                        maxSeq = refSeq;
-                    }
-
-                    // Only adopt device digit from canonical Odoo references where middle part == configOdooId
-                    if (!deviceFound &&
-                        int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int refCfgId) &&
-                        refCfgId == configOdooId &&
-                        parts[0].Length >= 3 &&
-                        char.IsDigit(parts[0][^1]))
-                    {
-                        int digit = parts[0][^1] - '0';
-                        if (digit is >= 1 and <= 9)
-                        {
-                            detectedDeviceDigit = digit;
-                            deviceFound = true;
-                        }
-                    }
-                }
-            }
-
-            // 3. Fallback device digit detection from TrackingNumber (e.g. "2002" -> 2)
-            if (!deviceFound && trackNum.Length == 4 && int.TryParse(trackNum, NumberStyles.Integer, CultureInfo.InvariantCulture, out int tn))
-            {
-                int d = tn / 1000;
-                if (d is >= 1 and <= 9)
-                {
-                    detectedDeviceDigit = d;
-                    deviceFound = true;
+                    maxSeq = refSeq;
                 }
             }
         }
 
-        return (maxSeq + 1, detectedDeviceDigit);
+        return (maxSeq + 1, DesktopDeviceDigit);
     }
 
     public async Task<(int imported, int updated, int deleted)> UpsertOdooOrdersAsync(
@@ -5328,34 +5382,26 @@ public class SqliteDatabaseService
                 await lineCmd.ExecuteNonQueryAsync();
             }
 
-            // Store the counted stock locally with an exact timestamp
-            await using (var updLocalStock = connection.CreateCommand())
+            // Always insert a new history row so earlier counts for the same product are kept
+            await using (var insLocalStock = connection.CreateCommand())
             {
-                updLocalStock.Transaction = transaction;
-                updLocalStock.CommandText = """
+                insLocalStock.Transaction = transaction;
+                insLocalStock.CommandText = """
                     INSERT INTO LocalProductStocks
-                        (ProductLocalId, ProductOdooId, ProductName, CurrentStock, UomName, PosConfigName, CashierName, UpdatedAt, IsSynced)
+                        (ProductLocalId, ProductOdooId, ProductName, CurrentStock, UomName, PosConfigName, CashierName, UpdatedAt, IsSynced, ReportId)
                     VALUES
-                        (@localId, @odooId, @name, @rem, @uom, @cfgName, @cashier, @now, 0)
-                    ON CONFLICT(ProductLocalId) DO UPDATE SET
-                        ProductOdooId = COALESCE(@odooId, LocalProductStocks.ProductOdooId),
-                        ProductName = @name,
-                        CurrentStock = @rem,
-                        UomName = @uom,
-                        PosConfigName = @cfgName,
-                        CashierName = @cashier,
-                        UpdatedAt = @now,
-                        IsSynced = 0;
+                        (@localId, @odooId, @name, @rem, @uom, @cfgName, @cashier, @now, 0, @repId);
                     """;
-                updLocalStock.Parameters.AddWithValue("@localId", line.ProductLocalId);
-                updLocalStock.Parameters.AddWithValue("@odooId", (object?)line.ProductOdooId ?? DBNull.Value);
-                updLocalStock.Parameters.AddWithValue("@name", line.ProductName);
-                updLocalStock.Parameters.AddWithValue("@rem", (double)line.RemainingQty);
-                updLocalStock.Parameters.AddWithValue("@uom", line.UomName);
-                updLocalStock.Parameters.AddWithValue("@cfgName", posConfigName ?? "");
-                updLocalStock.Parameters.AddWithValue("@cashier", cashierName ?? "");
-                updLocalStock.Parameters.AddWithValue("@now", nowStr);
-                await updLocalStock.ExecuteNonQueryAsync();
+                insLocalStock.Parameters.AddWithValue("@localId", line.ProductLocalId);
+                insLocalStock.Parameters.AddWithValue("@odooId", (object?)line.ProductOdooId ?? DBNull.Value);
+                insLocalStock.Parameters.AddWithValue("@name", line.ProductName);
+                insLocalStock.Parameters.AddWithValue("@rem", (double)line.RemainingQty);
+                insLocalStock.Parameters.AddWithValue("@uom", line.UomName);
+                insLocalStock.Parameters.AddWithValue("@cfgName", posConfigName ?? "");
+                insLocalStock.Parameters.AddWithValue("@cashier", cashierName ?? "");
+                insLocalStock.Parameters.AddWithValue("@now", nowStr);
+                insLocalStock.Parameters.AddWithValue("@repId", reportId);
+                await insLocalStock.ExecuteNonQueryAsync();
             }
 
             line.Product.LocalStockQty = line.RemainingQty;
@@ -5405,7 +5451,8 @@ public class SqliteDatabaseService
             UPDATE PosWastageReports SET IsSynced = 1 WHERE Id = @id;
             UPDATE LocalProductStocks
             SET IsSynced = 1
-            WHERE ProductLocalId IN (SELECT ProductLocalId FROM PosWastageLines WHERE ReportId = @id);
+            WHERE ReportId = @id
+               OR (ReportId IS NULL AND ProductLocalId IN (SELECT ProductLocalId FROM PosWastageLines WHERE ReportId = @id));
             """;
         cmd.Parameters.AddWithValue("@id", reportId);
         await cmd.ExecuteNonQueryAsync();
@@ -5431,9 +5478,9 @@ public class SqliteDatabaseService
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             SELECT Id, ProductLocalId, ProductOdooId, ProductName, CurrentStock, UomName,
-                   PosConfigName, CashierName, UpdatedAt, IsSynced
+                   PosConfigName, CashierName, UpdatedAt, IsSynced, ReportId
             FROM LocalProductStocks
-            ORDER BY UpdatedAt DESC;
+            ORDER BY UpdatedAt DESC, Id DESC;
             """;
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
@@ -5456,6 +5503,7 @@ public class SqliteDatabaseService
                 CashierName = r.IsDBNull(7) ? "" : r.GetString(7),
                 UpdatedAt = DateTime.TryParse(r.GetString(8), CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt) ? dt : DateTime.Now,
                 IsSynced = !r.IsDBNull(9) && r.GetInt32(9) != 0,
+                ReportId = r.IsDBNull(10) ? null : r.GetInt64(10),
                 ImageBitmap = img
             });
         }

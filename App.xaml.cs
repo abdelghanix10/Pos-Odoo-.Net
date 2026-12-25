@@ -8,16 +8,31 @@ namespace OdooPosLogin;
 
 public partial class App : Application
 {
+    private const long MaxLogBytes = 256 * 1024;
+
+    private static void AppendCappedLog(string path, string message)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (info.Exists && info.Length + message.Length > MaxLogBytes)
+            {
+                // Overwrite instead of appending so logs never fill a small disk
+                File.WriteAllText(path, message);
+            }
+            else
+            {
+                File.AppendAllText(path, message);
+            }
+        }
+        catch { }
+    }
+
     private static void LogError(string source, Exception? ex)
     {
         string message = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [{source}] {ex?.ToString() ?? "Unknown exception"}\n";
         Console.Error.WriteLine(message);
-        try
-        {
-            File.AppendAllText("app_crash.log", message);
-            File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app_crash.log"), message);
-        }
-        catch { }
+        AppendCappedLog(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app_crash.log"), message);
     }
 
     protected override void OnStartup(StartupEventArgs e)
@@ -34,11 +49,9 @@ public partial class App : Application
             UIElement.ManipulationBoundaryFeedbackEvent,
             new EventHandler<ManipulationBoundaryFeedbackEventArgs>((_, args) => args.Handled = true));
 
-        try
-        {
-            File.AppendAllText("startup.log", $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] OnStartup entered\n");
-        }
-        catch { }
+        AppendCappedLog(
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "startup.log"),
+            $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] OnStartup entered\n");
 
         // Catch unhandled exceptions on the UI thread
         DispatcherUnhandledException += App_DispatcherUnhandledException;

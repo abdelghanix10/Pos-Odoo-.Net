@@ -348,6 +348,7 @@ public class SqliteDatabaseService
         _cachedAllOrders = null;
         _cachedGeneralSettings = null;
         _cachedMikroTikSettings = null;
+        PosImageUtils.TrimDeadCacheEntries();
     }
 
     public async Task WarmupCacheAsync()
@@ -373,7 +374,7 @@ public class SqliteDatabaseService
             DataSource = dbPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Pooling = true,
-            DefaultTimeout = 5
+            DefaultTimeout = 15
         }.ToString();
 
         InitializeDatabase();
@@ -390,7 +391,14 @@ public class SqliteDatabaseService
         var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
         await using var pragma = connection.CreateCommand();
-        pragma.CommandText = "PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY;";
+        pragma.CommandText = """
+            PRAGMA synchronous = NORMAL;
+            PRAGMA temp_store = MEMORY;
+            PRAGMA cache_size = -2000;
+            PRAGMA busy_timeout = 15000;
+            PRAGMA mmap_size = 0;
+            PRAGMA journal_size_limit = 8388608;
+            """;
         await pragma.ExecuteNonQueryAsync();
         return connection;
     }
@@ -406,8 +414,10 @@ public class SqliteDatabaseService
                 PRAGMA journal_mode = WAL;
                 PRAGMA synchronous = NORMAL;
                 PRAGMA temp_store = MEMORY;
-                PRAGMA cache_size = -4000;
-                PRAGMA busy_timeout = 5000;
+                PRAGMA cache_size = -2000;
+                PRAGMA busy_timeout = 15000;
+                PRAGMA mmap_size = 0;
+                PRAGMA journal_size_limit = 8388608;
                 PRAGMA wal_autocheckpoint = 1000;
                 """;
             pragmaCmd.ExecuteNonQuery();
@@ -1305,35 +1315,35 @@ public class SqliteDatabaseService
 
     public async Task<DatabaseCountsSummary> GetDatabaseCountsAsync()
     {
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync();
+        await using var connection = await OpenFastConnectionAsync();
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT
+                (SELECT COUNT(*) FROM Users),
+                (SELECT COUNT(*) FROM PosCategories),
+                (SELECT COUNT(*) FROM ProductAttributes),
+                (SELECT COUNT(*) FROM ProductTags),
+                (SELECT COUNT(*) FROM ComboChoices),
+                (SELECT COUNT(*) FROM Products),
+                (SELECT COUNT(*) FROM PosConfigs),
+                (SELECT COUNT(*) FROM PosSessions),
+                (SELECT COUNT(*) FROM PosOrders),
+                (SELECT COUNT(*) FROM PosPayments),
+                (SELECT COUNT(*) FROM Companies),
+                (SELECT COUNT(*) FROM PosPaymentMethods),
+                (SELECT COUNT(*) FROM PendingSyncQueue WHERE Status != 'Completed');
+            """;
 
-        async Task<int> CountTableAsync(string table)
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (await r.ReadAsync())
         {
-            await using var cmd = connection.CreateCommand();
-            cmd.CommandText = $"SELECT COUNT(*) FROM {table};";
-            return Convert.ToInt32(await cmd.ExecuteScalarAsync() ?? 0);
+            return new DatabaseCountsSummary(
+                r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3),
+                r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetInt32(7),
+                r.GetInt32(8), r.GetInt32(9), r.GetInt32(10), r.GetInt32(11),
+                r.GetInt32(12));
         }
-
-        await using var queueCmd = connection.CreateCommand();
-        queueCmd.CommandText = "SELECT COUNT(*) FROM PendingSyncQueue WHERE Status != 'Completed';";
-        int pendingSync = Convert.ToInt32(await queueCmd.ExecuteScalarAsync() ?? 0);
-
-        return new DatabaseCountsSummary(
-            await CountTableAsync("Users"),
-            await CountTableAsync("PosCategories"),
-            await CountTableAsync("ProductAttributes"),
-            await CountTableAsync("ProductTags"),
-            await CountTableAsync("ComboChoices"),
-            await CountTableAsync("Products"),
-            await CountTableAsync("PosConfigs"),
-            await CountTableAsync("PosSessions"),
-            await CountTableAsync("PosOrders"),
-            await CountTableAsync("PosPayments"),
-            await CountTableAsync("Companies"),
-            await CountTableAsync("PosPaymentMethods"),
-            pendingSync
-        );
+        return new DatabaseCountsSummary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
     // =========================================================================
@@ -1452,7 +1462,7 @@ public class SqliteDatabaseService
                 ColorHex = reader.IsDBNull(17) ? "#D97736" : reader.GetString(17),
                 ParentId = reader.IsDBNull(18) ? null : reader.GetInt32(18),
                 ParentName = reader.IsDBNull(19) ? "" : reader.GetString(19),
-                LogoBase64 = reader.IsDBNull(20) ? null : reader.GetString(20)
+                LogoBitmap = reader.IsDBNull(20) ? null : PosImageUtils.Base64ToBitmapSource(reader.GetString(20), 320)
             });
         }
 
@@ -1499,7 +1509,7 @@ public class SqliteDatabaseService
                         Vat = @vat, Ice = @ice, CurrencyName = @currency,
                         Phone = @phone, Email = @email, Website = @website,
                         EmailDomain = @domain, ColorIndex = @colorIdx, ColorHex = @colorHex,
-                        ParentId = @parentId, ParentName = @parentName, LogoBase64 = @logo,
+                        ParentId = @parentId, ParentName = @parentName, LogoBase64 = COALESCE(@logo, LogoBase64),
                         UpdatedAt = CURRENT_TIMESTAMP
                     WHERE OdooId = @odooId;
                     """;
@@ -2110,7 +2120,7 @@ public class SqliteDatabaseService
                 ColorIndex = colorIndex,
                 ColorHex = reader.IsDBNull(7) ? PosCategoryRecord.GetOdooColorHex(colorIndex) : reader.GetString(7),
                 Sequence = reader.IsDBNull(8) ? 10 : reader.GetInt32(8),
-                ImageBase64 = imgBase64
+                ImageBitmap = PosImageUtils.Base64ToBitmapSource(imgBase64, 128)
             });
         }
 
@@ -2130,7 +2140,7 @@ public class SqliteDatabaseService
                 UPDATE PosCategories
                 SET Name = @name, ParentCategoryId = @parentId, ParentCategoryName = @parentName,
                     LinkedPosConfigs = @shops, ColorIndex = @colorIndex, ColorHex = @colorHex,
-                    Sequence = @sequence, ImageBase64 = @image, UpdatedAt = CURRENT_TIMESTAMP
+                    Sequence = @sequence, ImageBase64 = COALESCE(@image, ImageBase64), UpdatedAt = CURRENT_TIMESTAMP
                 WHERE Id = @id;
                 """;
             cmd.Parameters.AddWithValue("@id", category.Id);
@@ -2207,7 +2217,7 @@ public class SqliteDatabaseService
                     UPDATE PosCategories
                     SET Name = @name, ParentCategoryId = @parentId, ParentCategoryName = @parentName,
                         LinkedPosConfigs = @shops, ColorIndex = @colorIndex, ColorHex = @colorHex,
-                        Sequence = @sequence, ImageBase64 = @image, UpdatedAt = CURRENT_TIMESTAMP
+                        Sequence = @sequence, ImageBase64 = COALESCE(@image, ImageBase64), UpdatedAt = CURRENT_TIMESTAMP
                     WHERE OdooId = @odooId;
                     """;
                 updated++;
@@ -2717,7 +2727,7 @@ public class SqliteDatabaseService
                 PosCategoryId = reader.IsDBNull(8) ? null : reader.GetInt32(8),
                 PosCategoryName = reader.IsDBNull(9) ? null : reader.GetString(9),
                 VariantCount = reader.IsDBNull(10) ? 1 : reader.GetInt32(10),
-                ImageBase64 = reader.IsDBNull(11) ? null : reader.GetString(11),
+                ImageBitmap = reader.IsDBNull(11) ? null : PosImageUtils.Base64ToBitmapSource(reader.GetString(11), 128),
                 TagsJson = reader.IsDBNull(12) ? null : reader.GetString(12),
                 AttributesJson = reader.IsDBNull(13) ? null : reader.GetString(13),
                 ComboChoicesJson = reader.IsDBNull(14) ? null : reader.GetString(14),
@@ -2788,7 +2798,7 @@ public class SqliteDatabaseService
                         TrackInventory = @trackInv, ToWeight = @toWeight,
                         SalesTaxLabel = @sTaxLbl, SalesTaxRate = @sTaxRate, PurchaseTaxLabel = @pTaxLbl,
                         UomName = @uom, CompanyName = @company, PosDescription = @posDesc, IsSalesTaxIncluded = @isTaxIncl,
-                        ImageBase64 = @image, TagsJson = @tags, AttributesJson = @attrs, ComboChoicesJson = @combos,
+                        ImageBase64 = COALESCE(@image, ImageBase64), TagsJson = @tags, AttributesJson = @attrs, ComboChoicesJson = @combos,
                         PosSequence = @posSequence,
                         DisplayOrder = CASE WHEN COALESCE(HasCustomOrder, 0) = 1 THEN DisplayOrder ELSE @odooRank END,
                         UpdatedAt = CURRENT_TIMESTAMP
@@ -3205,7 +3215,7 @@ public class SqliteDatabaseService
                     PosConfigName = reader.IsDBNull(4) ? "" : reader.GetString(4),
                     UserId = reader.IsDBNull(5) ? null : reader.GetInt32(5),
                     UserName = reader.IsDBNull(6) ? "" : reader.GetString(6),
-                    UserAvatarBase64 = reader.IsDBNull(7) ? null : reader.GetString(7),
+                    UserAvatarBitmap = reader.IsDBNull(7) ? null : PosImageUtils.Base64ToBitmapSource(reader.GetString(7), 64),
                     StartAt = reader.IsDBNull(8) ? null : (DateTime.TryParse(reader.GetString(8), out var st) ? st : null),
                     StopAt = reader.IsDBNull(9) ? null : (DateTime.TryParse(reader.GetString(9), out var sp) ? sp : null),
                     State = reader.IsDBNull(10) ? "opened" : reader.GetString(10),
@@ -3306,7 +3316,7 @@ public class SqliteDatabaseService
                 cmd.CommandText = """
                     UPDATE PosSessions
                     SET Name = @name, PosConfigId = @posConfigId, PosConfigName = @posConfigName,
-                        UserId = @userId, UserName = @userName, UserAvatarBase64 = @avatar,
+                        UserId = @userId, UserName = @userName, UserAvatarBase64 = COALESCE(@avatar, UserAvatarBase64),
                         StartAt = @startAt, StopAt = @stopAt, State = @state,
                         OpeningBalance = @openBal, ClosingBalance = @closeBal,
                         OrdersCount = @ordersCount, TotalPaymentsAmount = @totalPayments,
@@ -3763,7 +3773,7 @@ public class SqliteDatabaseService
             var userAvatarByOdooId = users
                 .Where(u => u.OdooId.HasValue && !string.IsNullOrWhiteSpace(u.AvatarBase64))
                 .GroupBy(u => u.OdooId!.Value)
-                .ToDictionary(g => g.Key, g => g.First().AvatarBase64);
+                .ToDictionary(g => g.Key, g => PosImageUtils.Base64ToBitmapSource(g.First().AvatarBase64, 64));
 
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync();
@@ -3785,9 +3795,14 @@ public class SqliteDatabaseService
                 {
                     int? cashierId = reader.IsDBNull(10) ? null : reader.GetInt32(10);
                     string? avatarB64 = !reader.IsDBNull(12) ? reader.GetString(12) : null;
-                    if (string.IsNullOrWhiteSpace(avatarB64) && cashierId.HasValue && userAvatarByOdooId.TryGetValue(cashierId.Value, out var uAv))
+                    BitmapSource? avatarBitmap = null;
+                    if (!string.IsNullOrWhiteSpace(avatarB64))
                     {
-                        avatarB64 = uAv;
+                        avatarBitmap = PosImageUtils.Base64ToBitmapSource(avatarB64, 64);
+                    }
+                    else if (cashierId.HasValue && userAvatarByOdooId.TryGetValue(cashierId.Value, out var uAv))
+                    {
+                        avatarBitmap = uAv;
                     }
 
                     string uuid = reader.IsDBNull(24) || string.IsNullOrWhiteSpace(reader.GetString(24))
@@ -3808,7 +3823,7 @@ public class SqliteDatabaseService
                         DateOrder = reader.IsDBNull(9) ? null : (DateTime.TryParse(reader.GetString(9), out var d) ? d : null),
                         CashierId = cashierId,
                         CashierName = reader.IsDBNull(11) ? "" : reader.GetString(11),
-                        CashierAvatarBase64 = avatarB64,
+                        CashierAvatarBitmap = avatarBitmap,
                         FiscalPosition = reader.IsDBNull(13) ? "Standard Tax" : reader.GetString(13),
                         AmountTotal = reader.IsDBNull(14) ? 0.00m : Convert.ToDecimal(reader.GetDouble(14)),
                         AmountTax = reader.IsDBNull(15) ? 0.00m : Convert.ToDecimal(reader.GetDouble(15)),
@@ -4567,7 +4582,7 @@ public class SqliteDatabaseService
                 OpeningBalance = reader.IsDBNull(8) ? 0.00m : Convert.ToDecimal(reader.GetDouble(8)),
                 ActiveUserId = reader.IsDBNull(9) ? null : reader.GetInt32(9),
                 ActiveUserName = reader.IsDBNull(10) ? null : reader.GetString(10),
-                ActiveUserAvatarBase64 = reader.IsDBNull(11) ? null : reader.GetString(11),
+                ActiveUserAvatarBitmap = reader.IsDBNull(11) ? null : PosImageUtils.Base64ToBitmapSource(reader.GetString(11), 64),
                 RecentSalesPointsJson = reader.IsDBNull(12) ? "[]" : reader.GetString(12),
                 SelectedPaymentMethodsCsv = reader.IsDBNull(13) ? "Cash,Card,Customer Account" : reader.GetString(13),
                 IsOneClickPaymentEnabled = !reader.IsDBNull(14) && reader.GetInt32(14) != 0,
@@ -4686,7 +4701,7 @@ public class SqliteDatabaseService
                     SET Name = @name, CurrentSessionId = @sessId, CurrentSessionName = @sessName,
                         CurrentSessionState = @state, LastClosingDate = @closingDate,
                         LastClosingBalance = @closingBal, OpeningBalance = @openBal,
-                        ActiveUserId = @userId, ActiveUserName = @userName, ActiveUserAvatar = @avatar,
+                        ActiveUserId = @userId, ActiveUserName = @userName, ActiveUserAvatar = COALESCE(@avatar, ActiveUserAvatar),
                         RecentSalesPointsJson = @salesPoints,
                         SelectedPaymentMethodsCsv = @payMethods,
                         IsOneClickPaymentEnabled = @oneClickEnabled,
@@ -5681,6 +5696,16 @@ public class SqliteDatabaseService
         await transaction.CommitAsync();
         _cachedGeneralSettings = null;
         _cachedAllOrders = null;
+
+        // Reclaim WAL space so a small disk does not fill up after a purge
+        try
+        {
+            await using var ckpt = connection.CreateCommand();
+            ckpt.CommandText = "PRAGMA wal_checkpoint(PASSIVE);";
+            await ckpt.ExecuteNonQueryAsync();
+        }
+        catch { }
+
         return (orders, payments, sessions);
     }
 
@@ -5706,15 +5731,24 @@ public class SqliteDatabaseService
             Pooling = false
         }.ToString();
 
-        await using (var sourceConnection = new SqliteConnection(_connectionString))
-        await using (var destinationConnection = new SqliteConnection(destConnString))
+        await _writeLock.WaitAsync();
+        try
         {
-            await sourceConnection.OpenAsync();
-            await destinationConnection.OpenAsync();
-            sourceConnection.BackupDatabase(destinationConnection);
+            await Task.Run(() =>
+            {
+                using var sourceConnection = new SqliteConnection(_connectionString);
+                using var destinationConnection = new SqliteConnection(destConnString);
+                sourceConnection.Open();
+                destinationConnection.Open();
+                sourceConnection.BackupDatabase(destinationConnection);
+            });
+        }
+        finally
+        {
+            _writeLock.Release();
         }
 
-        // Keep only the 10 most recent backups and permanently delete older ones
+        // Keep only the most recent backups and permanently delete older ones
         PruneOldBackups(targetFolder, MaxRetainedBackups);
 
         settings.BackupFolderPath = targetFolder;
@@ -5820,7 +5854,7 @@ public class SqliteDatabaseService
         return null;
     }
 
-    private const int MaxRetainedBackups = 10;
+    private const int MaxRetainedBackups = 2;
 
     private static int PruneOldBackups(string targetFolder, int maxBackupsToKeep = MaxRetainedBackups)
     {
@@ -5874,6 +5908,19 @@ public class SqliteDatabaseService
                 return null;
             }
 
+            // Never fill a nearly-full disk: a backup needs room for a full DB copy.
+            string root = Path.GetPathRoot(Path.GetFullPath(settings.BackupFolderPath)) ?? "";
+            if (!string.IsNullOrEmpty(root))
+            {
+                try
+                {
+                    var drive = new DriveInfo(root);
+                    if (drive.IsReady && drive.AvailableFreeSpace < 150L * 1024L * 1024L)
+                        return null;
+                }
+                catch { }
+            }
+
             DateTime nextScheduled = GetNextScheduledBackupDateTime(settings);
             if (DateTime.Now >= nextScheduled)
             {
@@ -5919,11 +5966,21 @@ public class SqliteDatabaseService
                 }
             }
 
-            await using var liveConnection = new SqliteConnection(_connectionString);
-            await liveConnection.OpenAsync();
-
-            // Atomically overwrite live database pages from the backup database
-            backupConnection.BackupDatabase(liveConnection);
+            await _writeLock.WaitAsync();
+            try
+            {
+                await Task.Run(() =>
+                {
+                    using var liveConnection = new SqliteConnection(_connectionString);
+                    liveConnection.Open();
+                    // Atomically overwrite live database pages from the backup database
+                    backupConnection.BackupDatabase(liveConnection);
+                });
+            }
+            finally
+            {
+                _writeLock.Release();
+            }
             InvalidateAllCaches();
         }
 
@@ -5952,8 +6009,10 @@ public class SqliteDatabaseService
         string? cashierName = null,
         bool enqueueForOdooSync = true)
     {
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync();
+        await _writeLock.WaitAsync();
+        try
+        {
+        await using var connection = await OpenFastConnectionAsync();
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
 
         string resolvedConfigName = configName ?? "Point of Sale";
@@ -6143,6 +6202,11 @@ public class SqliteDatabaseService
         await transaction.CommitAsync();
         _cachedPosConfigs = null;
         return (localSessId, odooSessId, sessName);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     public async Task RecordCashInOutAsync(
@@ -6152,8 +6216,10 @@ public class SqliteDatabaseService
         string reason,
         bool enqueueForOdooSync = true)
     {
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync();
+        await _writeLock.WaitAsync();
+        try
+        {
+        await using var connection = await OpenFastConnectionAsync();
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
 
         long? localSessId = null;
@@ -6218,6 +6284,11 @@ public class SqliteDatabaseService
 
         await transaction.CommitAsync();
         _cachedPosConfigs = null;
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     public async Task<decimal> GetSessionCashInOutTotalAsync(int sessionId)
@@ -6257,144 +6328,158 @@ public class SqliteDatabaseService
         int sessionId,
         decimal closingBalance,
         string? closingNote,
-        bool enqueueForOdooSync = true)
+        bool enqueueForOdooSync = true,
+        long? localSessionId = null)
     {
-        _cachedAllOrders = null; _cachedPosConfigs = null;
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync();
-        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
-
-        long? localSessId = null;
-        int? odooSessId = null;
-        decimal openingBalance = 0m;
-        DateTime? startAt = null;
-
-        await using (var findCmd = connection.CreateCommand())
+        await _writeLock.WaitAsync();
+        try
         {
-            findCmd.Transaction = transaction;
-            findCmd.CommandText = """
-                SELECT Id, OdooId, COALESCE(OpeningBalance, 0.0), StartAt FROM PosSessions
-                WHERE (PosConfigId = @cfgId AND LOWER(COALESCE(State, 'opened')) != 'closed')
-                   OR Id = @sessId
-                   OR OdooId = @sessId
-                ORDER BY CASE WHEN (PosConfigId = @cfgId AND LOWER(COALESCE(State, 'opened')) != 'closed') THEN 0 ELSE 1 END, Id DESC
-                LIMIT 1;
-                """;
-            findCmd.Parameters.AddWithValue("@cfgId", configId);
-            findCmd.Parameters.AddWithValue("@sessId", sessionId);
-            await using var r = await findCmd.ExecuteReaderAsync();
-            if (await r.ReadAsync())
+            lock (_cacheSync) _cachedAllOrders = null;
+            _cachedPosConfigs = null;
+
+            await using var connection = await OpenFastConnectionAsync();
+            await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
+
+            long? localSessId = localSessionId;
+            int? odooSessId = null;
+            decimal openingBalance = 0m;
+            DateTime? startAt = null;
+
+            await using (var findCmd = connection.CreateCommand())
             {
-                localSessId = r.GetInt64(0);
-                if (!r.IsDBNull(1)) odooSessId = r.GetInt32(1);
-                openingBalance = Convert.ToDecimal(r.GetDouble(2));
-                if (!r.IsDBNull(3))
+                findCmd.Transaction = transaction;
+                findCmd.CommandText = """
+                    SELECT Id, OdooId, COALESCE(OpeningBalance, 0.0), StartAt FROM PosSessions
+                    WHERE (@explicitLocalId IS NOT NULL AND Id = @explicitLocalId)
+                       OR (PosConfigId = @cfgId AND LOWER(COALESCE(State, 'opened')) != 'closed')
+                       OR (@sessId > 0 AND (OdooId = @sessId OR Id = @sessId))
+                    ORDER BY CASE
+                        WHEN (@explicitLocalId IS NOT NULL AND Id = @explicitLocalId) THEN 0
+                        WHEN (PosConfigId = @cfgId AND LOWER(COALESCE(State, 'opened')) != 'closed') THEN 1
+                        ELSE 2 END, Id DESC
+                    LIMIT 1;
+                    """;
+                findCmd.Parameters.AddWithValue("@explicitLocalId", (object?)localSessionId ?? DBNull.Value);
+                findCmd.Parameters.AddWithValue("@cfgId", configId);
+                findCmd.Parameters.AddWithValue("@sessId", sessionId);
+                await using var r = await findCmd.ExecuteReaderAsync();
+                if (await r.ReadAsync())
                 {
-                    if (DateTime.TryParse(r.GetString(3), out var dt)) startAt = dt;
+                    localSessId = r.GetInt64(0);
+                    if (!r.IsDBNull(1)) odooSessId = r.GetInt32(1);
+                    openingBalance = Convert.ToDecimal(r.GetDouble(2));
+                    if (!r.IsDBNull(3))
+                    {
+                        if (DateTime.TryParse(r.GetString(3), out var dt)) startAt = dt;
+                    }
                 }
             }
-        }
 
-        if (openingBalance == 0m)
+            if (openingBalance == 0m)
+            {
+                await using var cfgCmd = connection.CreateCommand();
+                cfgCmd.Transaction = transaction;
+                cfgCmd.CommandText = "SELECT COALESCE(OpeningBalance, 0.0) FROM PosConfigs WHERE OdooId = @cfgId OR Id = @cfgId LIMIT 1;";
+                cfgCmd.Parameters.AddWithValue("@cfgId", configId);
+                var o = await cfgCmd.ExecuteScalarAsync();
+                if (o != null && o != DBNull.Value) openingBalance = Convert.ToDecimal(o);
+            }
+
+            // odooSessId stays strictly a real Odoo pos.session ID. A local SQLite row id
+            // must never be sent to Odoo: it can collide with an old, already-closed session
+            // and the close request is then silently skipped.
+
+            string nowStr = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+
+            await using (var cmdSession = connection.CreateCommand())
+            {
+                cmdSession.Transaction = transaction;
+                cmdSession.CommandText = """
+                    UPDATE PosSessions
+                    SET ClosingBalance = @closeBal,
+                        ClosingNote = @note,
+                        StopAt = @now,
+                        State = 'closed',
+                        IsSynced = @synced,
+                        UpdatedAt = CURRENT_TIMESTAMP
+                    WHERE (@localId IS NOT NULL AND Id = @localId)
+                       OR (PosConfigId = @cfgId AND LOWER(COALESCE(State, 'opened')) != 'closed');
+                    """;
+                cmdSession.Parameters.AddWithValue("@closeBal", (double)closingBalance);
+                cmdSession.Parameters.AddWithValue("@note", closingNote ?? "");
+                cmdSession.Parameters.AddWithValue("@now", nowStr);
+                cmdSession.Parameters.AddWithValue("@synced", enqueueForOdooSync ? 0 : 1);
+                cmdSession.Parameters.AddWithValue("@localId", (object?)localSessId ?? DBNull.Value);
+                cmdSession.Parameters.AddWithValue("@cfgId", configId);
+                await cmdSession.ExecuteNonQueryAsync();
+            }
+
+            await using (var cmdConfig = connection.CreateCommand())
+            {
+                cmdConfig.Transaction = transaction;
+                cmdConfig.CommandText = """
+                    UPDATE PosConfigs
+                    SET CurrentSessionState = 'closed',
+                        LastClosingBalance = @closeBal,
+                        LastClosingDate = @now,
+                        UpdatedAt = CURRENT_TIMESTAMP
+                    WHERE OdooId = @cfgId OR Id = @cfgId;
+                    """;
+                cmdConfig.Parameters.AddWithValue("@closeBal", (double)closingBalance);
+                cmdConfig.Parameters.AddWithValue("@now", nowStr);
+                cmdConfig.Parameters.AddWithValue("@cfgId", configId);
+                await cmdConfig.ExecuteNonQueryAsync();
+            }
+
+            // Switch all paid orders for this session from 'paid' to 'posted'.
+            // Match by real Odoo session id only when one is known.
+            await using (var cmdOrders = connection.CreateCommand())
+            {
+                cmdOrders.Transaction = transaction;
+                cmdOrders.CommandText = """
+                    UPDATE PosOrders
+                    SET State = 'posted',
+                        UpdatedAt = CURRENT_TIMESTAMP
+                    WHERE ((@localId IS NOT NULL AND SessionId = @localId)
+                        OR (@odooSessId IS NOT NULL AND SessionOdooId = @odooSessId))
+                      AND LOWER(State) = 'paid';
+                    """;
+                cmdOrders.Parameters.AddWithValue("@localId", (object?)localSessId ?? DBNull.Value);
+                cmdOrders.Parameters.AddWithValue("@odooSessId", (object?)odooSessId ?? DBNull.Value);
+                await cmdOrders.ExecuteNonQueryAsync();
+            }
+
+            if (enqueueForOdooSync)
+            {
+                var payload = new CloseSessionSyncPayload(
+                    configId,
+                    odooSessId,
+                    localSessId ?? sessionId,
+                    closingBalance,
+                    closingNote,
+                    DateTime.Now,
+                    openingBalance,
+                    startAt
+                );
+
+                await EnqueueSyncItemInternalAsync(
+                    connection,
+                    transaction,
+                    "CLOSE_SESSION",
+                    $"close-session-{localSessId ?? sessionId}-{DateTime.UtcNow.Ticks}",
+                    localSessId ?? sessionId,
+                    configId,
+                    odooSessId,
+                    JsonSerializer.Serialize(payload)
+                );
+            }
+
+            await transaction.CommitAsync();
+        }
+        finally
         {
-            await using var cfgCmd = connection.CreateCommand();
-            cfgCmd.Transaction = transaction;
-            cfgCmd.CommandText = "SELECT COALESCE(OpeningBalance, 0.0) FROM PosConfigs WHERE OdooId = @cfgId OR Id = @cfgId LIMIT 1;";
-            cfgCmd.Parameters.AddWithValue("@cfgId", configId);
-            var o = await cfgCmd.ExecuteScalarAsync();
-            if (o != null && o != DBNull.Value) openingBalance = Convert.ToDecimal(o);
+            _writeLock.Release();
         }
-
-        if (!odooSessId.HasValue && sessionId > 0)
-        {
-            odooSessId = sessionId;
-        }
-
-        string nowStr = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-
-        await using (var cmdSession = connection.CreateCommand())
-        {
-            cmdSession.Transaction = transaction;
-            cmdSession.CommandText = """
-                UPDATE PosSessions
-                SET ClosingBalance = @closeBal,
-                    ClosingNote = @note,
-                    StopAt = @now,
-                    State = 'closed',
-                    IsSynced = @synced,
-                    UpdatedAt = CURRENT_TIMESTAMP
-                WHERE (@localId IS NOT NULL AND Id = @localId)
-                   OR (PosConfigId = @cfgId AND LOWER(COALESCE(State, 'opened')) != 'closed');
-                """;
-            cmdSession.Parameters.AddWithValue("@closeBal", (double)closingBalance);
-            cmdSession.Parameters.AddWithValue("@note", closingNote ?? "");
-            cmdSession.Parameters.AddWithValue("@now", nowStr);
-            cmdSession.Parameters.AddWithValue("@synced", enqueueForOdooSync ? 0 : 1);
-            cmdSession.Parameters.AddWithValue("@localId", (object?)localSessId ?? DBNull.Value);
-            cmdSession.Parameters.AddWithValue("@cfgId", configId);
-            await cmdSession.ExecuteNonQueryAsync();
-        }
-
-        await using (var cmdConfig = connection.CreateCommand())
-        {
-            cmdConfig.Transaction = transaction;
-            cmdConfig.CommandText = """
-                UPDATE PosConfigs
-                SET CurrentSessionState = 'closed',
-                    LastClosingBalance = @closeBal,
-                    LastClosingDate = @now,
-                    UpdatedAt = CURRENT_TIMESTAMP
-                WHERE OdooId = @cfgId OR Id = @cfgId;
-                """;
-            cmdConfig.Parameters.AddWithValue("@closeBal", (double)closingBalance);
-            cmdConfig.Parameters.AddWithValue("@now", nowStr);
-            cmdConfig.Parameters.AddWithValue("@cfgId", configId);
-            await cmdConfig.ExecuteNonQueryAsync();
-        }
-
-        // Switch all paid orders for this session from 'paid' to 'posted'
-        await using (var cmdOrders = connection.CreateCommand())
-        {
-            cmdOrders.Transaction = transaction;
-            cmdOrders.CommandText = """
-                UPDATE PosOrders
-                SET State = 'posted',
-                    UpdatedAt = CURRENT_TIMESTAMP
-                WHERE ((@localId IS NOT NULL AND SessionId = @localId)
-                    OR (@sessId IS NOT NULL AND (SessionOdooId = @sessId OR SessionId = @sessId)))
-                  AND LOWER(State) = 'paid';
-                """;
-            cmdOrders.Parameters.AddWithValue("@localId", (object?)localSessId ?? DBNull.Value);
-            cmdOrders.Parameters.AddWithValue("@sessId", sessionId);
-            await cmdOrders.ExecuteNonQueryAsync();
-        }
-
-        if (enqueueForOdooSync)
-        {
-            var payload = new CloseSessionSyncPayload(
-                configId,
-                odooSessId,
-                localSessId ?? sessionId,
-                closingBalance,
-                closingNote,
-                DateTime.Now,
-                openingBalance,
-                startAt
-            );
-
-            await EnqueueSyncItemInternalAsync(
-                connection,
-                transaction,
-                "CLOSE_SESSION",
-                $"close-session-{localSessId ?? sessionId}-{DateTime.UtcNow.Ticks}",
-                localSessId ?? sessionId,
-                configId,
-                odooSessId,
-                JsonSerializer.Serialize(payload)
-            );
-        }
-
-        await transaction.CommitAsync();
     }
 
     public async Task<int> GetSessionDraftOrdersCountAsync(int sessionId, string? shopName = null)
@@ -6461,9 +6546,11 @@ public class SqliteDatabaseService
         int? partnerId = null,
         bool enqueueForOdooSync = true)
     {
-        _cachedAllOrders = null;
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync();
+        await _writeLock.WaitAsync();
+        try
+        {
+        lock (_cacheSync) _cachedAllOrders = null;
+        await using var connection = await OpenFastConnectionAsync();
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
 
         if (string.IsNullOrWhiteSpace(order.Uuid))
@@ -6706,6 +6793,11 @@ public class SqliteDatabaseService
 
         await transaction.CommitAsync();
         return orderId;
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     // =========================================================================
@@ -6784,29 +6876,43 @@ public class SqliteDatabaseService
 
     public async Task MarkSyncQueueItemCompletedAsync(long queueId)
     {
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync();
-        await using var cmd = connection.CreateCommand();
-        cmd.CommandText = "DELETE FROM PendingSyncQueue WHERE Id = @id;";
-        cmd.Parameters.AddWithValue("@id", queueId);
-        await cmd.ExecuteNonQueryAsync();
+        await _writeLock.WaitAsync();
+        try
+        {
+            await using var connection = await OpenFastConnectionAsync();
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM PendingSyncQueue WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("@id", queueId);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     public async Task MarkSyncQueueItemFailedAsync(long queueId, string errorMessage)
     {
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync();
-        await using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE PendingSyncQueue
-            SET Status = 'Failed',
-                RetryCount = RetryCount + 1,
-                LastError = @err
-            WHERE Id = @id;
-            """;
-        cmd.Parameters.AddWithValue("@err", errorMessage);
-        cmd.Parameters.AddWithValue("@id", queueId);
-        await cmd.ExecuteNonQueryAsync();
+        await _writeLock.WaitAsync();
+        try
+        {
+            await using var connection = await OpenFastConnectionAsync();
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = """
+                UPDATE PendingSyncQueue
+                SET Status = 'Failed',
+                    RetryCount = RetryCount + 1,
+                    LastError = @err
+                WHERE Id = @id;
+                """;
+            cmd.Parameters.AddWithValue("@err", errorMessage);
+            cmd.Parameters.AddWithValue("@id", queueId);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     public async Task<int?> GetOdooSessionIdForLocalSessionAsync(long localSessionId)
@@ -6837,8 +6943,10 @@ public class SqliteDatabaseService
         int odooSessionId,
         string? odooSessionName)
     {
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync();
+        await _writeLock.WaitAsync();
+        try
+        {
+        await using var connection = await OpenFastConnectionAsync();
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
 
         // Release the Odoo session id from any other local row first so the
@@ -6936,6 +7044,11 @@ public class SqliteDatabaseService
 
         await transaction.CommitAsync();
         _cachedPosConfigs = null;
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     public async Task BindLocalOrderToOdooOrderAsync(
@@ -6944,9 +7057,11 @@ public class SqliteDatabaseService
         int odooOrderId,
         string? odooOrderName = null)
     {
-        _cachedAllOrders = null;
-        await using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync();
+        await _writeLock.WaitAsync();
+        try
+        {
+        lock (_cacheSync) _cachedAllOrders = null;
+        await using var connection = await OpenFastConnectionAsync();
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
 
         await using (var updOrder = connection.CreateCommand())
@@ -6995,5 +7110,10 @@ public class SqliteDatabaseService
         }
 
         await transaction.CommitAsync();
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 }

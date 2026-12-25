@@ -223,10 +223,24 @@ public partial class PosRegisterViewModel : ViewModelBase
     {
         _inactivityTimer.Stop();
         _changeScreenAutoContinueTimer.Stop();
+        _queueCountDebounceTimer.Stop();
     }
 
     private void RedirectToOpeningControlOnIdle()
     {
+        // Never interrupt UniCenta layout or an active payment / close-register flow
+        if (IsUnicentaLayout ||
+            _isClosingRegister != 0 ||
+            IsUnicentaPaymentModalOpen ||
+            IsUnicentaChangeModalOpen ||
+            IsUnicentaCloseConfirmModalOpen ||
+            IsClosingRegisterModalOpen)
+        {
+            _inactivityTimer.Stop();
+            _inactivityTimer.Start();
+            return;
+        }
+
         // If the Change screen was still open, complete the transition for the paid order first
         if (IsPaymentConfirmationOpen)
         {
@@ -363,13 +377,8 @@ public partial class PosRegisterViewModel : ViewModelBase
 
             try
             {
-                var orders = await SqliteDatabaseService.Instance.LoadAllOrdersAsync(lastClosed.Name);
-                var matched = orders.Where(o =>
-                    !o.IsDraft && !o.IsCancelled &&
-                    ((lastClosed.OdooId.HasValue && o.SessionOdooId == lastClosed.OdooId.Value) ||
-                     string.Equals(o.SessionName, lastClosed.Name, StringComparison.OrdinalIgnoreCase) ||
-                     (lastClosed.Id > 0 && o.SessionId == lastClosed.Id))
-                ).ToList();
+                var matched = await SqliteDatabaseService.Instance.LoadCurrentSessionOrdersAsync(
+                    lastClosed.Id, lastClosed.OdooId, lastClosed.Name);
 
                 if (matched.Count > 0)
                 {
@@ -431,7 +440,10 @@ public partial class PosRegisterViewModel : ViewModelBase
     public bool IsUnicentaWastageViewActive => IsUnicentaLayout && ActivePosView == "WastageStock";
 
     [ObservableProperty]
-    private bool _isUnicentaSidebarCollapsed;
+    private bool _isUnicentaSidebarCollapsed = true;
+
+    private int _isClosingRegister;
+    private readonly DispatcherTimer _queueCountDebounceTimer;
 
     [ObservableProperty]
     private bool _isUnicentaPaymentModalOpen;
@@ -1449,9 +1461,22 @@ public partial class PosRegisterViewModel : ViewModelBase
             }
         };
 
+        _queueCountDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _queueCountDebounceTimer.Tick += async (_, _) =>
+        {
+            _queueCountDebounceTimer.Stop();
+            await RefreshPendingSyncCountAsync();
+        };
+
         OdooSyncService.Instance.QueueUpdated += () =>
         {
-            Application.Current?.Dispatcher?.InvokeAsync(RefreshPendingSyncCountAsync);
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted) return;
+            dispatcher.BeginInvoke(() =>
+            {
+                _queueCountDebounceTimer.Stop();
+                _queueCountDebounceTimer.Start();
+            });
         };
         OdooSyncService.Instance.PendingQueueFlushed += _ =>
         {
@@ -1827,6 +1852,7 @@ public partial class PosRegisterViewModel : ViewModelBase
 
         IsPosOnlyMode = isPosOnlyMode || (activeUser?.IsPosOnly ?? false);
 
+        IsUnicentaSidebarCollapsed = true;
         IsUnicentaPaymentModalOpen = false;
         IsUnicentaChangeModalOpen = false;
         IsUnicentaCloseConfirmModalOpen = false;
@@ -2007,19 +2033,7 @@ public partial class PosRegisterViewModel : ViewModelBase
                 UpdateLandingState();
                 OdooSyncService.Instance.NotifyQueueUpdated();
 
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await OdooSyncService.Instance.ProcessPendingQueueAsync();
-                        await RefreshBoundConfigSessionAsync();
-                        await RefreshPendingSyncCountAsync();
-                    }
-                    catch (Exception ex)
-                    {
-                        System.Diagnostics.Debug.WriteLine($"[PosRegister] Background auto-open sync error: {ex.Message}");
-                    }
-                });
+                OdooSyncService.Instance.TriggerBackgroundQueueFlush();
             }
             catch { }
         }
@@ -3365,19 +3379,7 @@ public partial class PosRegisterViewModel : ViewModelBase
             OdooSyncService.Instance.NotifyQueueUpdated();
 
             // Push session open to Odoo immediately in background
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await OdooSyncService.Instance.ProcessPendingQueueAsync();
-                    await RefreshBoundConfigSessionAsync();
-                    await RefreshPendingSyncCountAsync();
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[PosRegister] Background open sync error: {ex.Message}");
-                }
-            });
+            OdooSyncService.Instance.TriggerBackgroundQueueFlush();
         }
         catch (Exception ex)
         {
@@ -3798,12 +3800,8 @@ public partial class PosRegisterViewModel : ViewModelBase
 
             await RefreshPendingSyncCountAsync();
 
-            // Immediately push the order to Odoo (guaranteed not to be dropped by _queueLock)
-            _ = Task.Run(async () =>
-            {
-                await OdooSyncService.Instance.ProcessPendingQueueAsync();
-                await RefreshPendingSyncCountAsync();
-            });
+            // Immediately push the order to Odoo (coalesced: one flush loop, not one task per sale)
+            OdooSyncService.Instance.TriggerBackgroundQueueFlush();
         }
         catch (Exception ex)
         {
@@ -4259,15 +4257,7 @@ public partial class PosRegisterViewModel : ViewModelBase
                     : "Remaining stock saved and queued for Odoo Moves History."));
 
             // 4. Push immediately to Odoo Inventory/Manufacturing in background
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await OdooSyncService.Instance.ProcessPendingQueueAsync();
-                    await RefreshPendingSyncCountAsync();
-                }
-                catch { }
-            });
+            OdooSyncService.Instance.TriggerBackgroundQueueFlush();
         }
         catch (Exception ex)
         {
@@ -4287,6 +4277,15 @@ public partial class PosRegisterViewModel : ViewModelBase
         var designsSnapshot = _allReceiptDesigns.ToList();
         var companiesSnapshot = _allCompanies.ToList();
         string shopNameSnapshot = ActiveShopName;
+        // Build category maps on the UI thread so the worker never holds _allProducts
+        var productCatById = _allProducts
+            .Where(p => p.OdooId.HasValue && !string.IsNullOrWhiteSpace(p.PosCategoryName))
+            .GroupBy(p => p.OdooId!.Value)
+            .ToDictionary(g => g.Key, g => g.First().PosCategoryName!);
+        var productCatByName = _allProducts
+            .Where(p => !string.IsNullOrWhiteSpace(p.Name) && !string.IsNullOrWhiteSpace(p.PosCategoryName))
+            .GroupBy(p => p.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().PosCategoryName!, StringComparer.OrdinalIgnoreCase);
 
         _ = Task.Run(async () =>
         {
@@ -4315,13 +4314,8 @@ public partial class PosRegisterViewModel : ViewModelBase
                     };
                 }
 
-                var orders = await SqliteDatabaseService.Instance.LoadAllOrdersAsync(targetSession.Name);
-                var sessOrders = orders.Where(o =>
-                    !o.IsDraft && !o.IsCancelled &&
-                    ((targetSession.OdooId.HasValue && o.SessionOdooId == targetSession.OdooId.Value) ||
-                     string.Equals(o.SessionName, targetSession.Name, StringComparison.OrdinalIgnoreCase) ||
-                     (targetSession.Id > 0 && o.SessionId == targetSession.Id))
-                ).ToList();
+                var sessOrders = await SqliteDatabaseService.Instance.LoadCurrentSessionOrdersAsync(
+                    targetSession.Id, targetSession.OdooId, targetSession.Name);
 
                 ReceiptDesignRecord? design = null;
                 if (configSnapshot.CustomSalesReceiptDesignId.HasValue)
@@ -4331,14 +4325,6 @@ public partial class PosRegisterViewModel : ViewModelBase
                 design ??= designsSnapshot.FirstOrDefault(d => d.Name == ReceiptTemplateService.SaleDetailsReportName);
 
                 var company = ResolveReceiptCompany(genSettings, companiesSnapshot);
-                var productCatById = _allProducts
-                    .Where(p => p.OdooId.HasValue && !string.IsNullOrWhiteSpace(p.PosCategoryName))
-                    .GroupBy(p => p.OdooId!.Value)
-                    .ToDictionary(g => g.Key, g => g.First().PosCategoryName!);
-                var productCatByName = _allProducts
-                    .Where(p => !string.IsNullOrWhiteSpace(p.Name) && !string.IsNullOrWhiteSpace(p.PosCategoryName))
-                    .GroupBy(p => p.Name.Trim(), StringComparer.OrdinalIgnoreCase)
-                    .ToDictionary(g => g.Key, g => g.First().PosCategoryName!, StringComparer.OrdinalIgnoreCase);
                 targetSession.State = "closed";
                 // A session restored from cache can carry a null StopAt, which prints as
                 // "Closed: —". Fall back to the config's last closing date.
@@ -4649,36 +4635,38 @@ public partial class PosRegisterViewModel : ViewModelBase
     [RelayCommand]
     public async Task SubmitCloseRegisterAsync()
     {
-        int sessId = CurrentConfig?.CurrentSessionId ?? 1;
-        string? shopName = CurrentConfig?.Name;
-        int dbDraftCount = await SqliteDatabaseService.Instance.GetSessionDraftOrdersCountAsync(sessId, shopName);
-        int localDraftCount = DraftOrders.Count(d => d.HasItems);
-
-        bool hideReviewOrders = CurrentConfig?.IsHideReviewOrdersEnabled ?? false;
-        if (!hideReviewOrders && (dbDraftCount > 0 || localDraftCount > 0))
-        {
-            IsDraftOrdersWarningModalOpen = true;
-            return;
-        }
-        else if (hideReviewOrders && (dbDraftCount > 0 || localDraftCount > 0))
-        {
-            try
-            {
-                await SqliteDatabaseService.Instance.CancelAllSessionDraftOrdersAsync(sessId, shopName);
-                DraftOrders.Clear();
-            }
-            catch { }
-        }
-
-        if (!decimal.TryParse(ClosingCashCount, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal counted))
-        {
-            counted = CashCounted;
-        }
-
-        int cfgId = CurrentConfig?.OdooId ?? 1;
-
+        if (Interlocked.CompareExchange(ref _isClosingRegister, 1, 0) != 0) return;
         try
         {
+            int sessId = CurrentConfig?.CurrentSessionId ?? 1;
+            string? shopName = CurrentConfig?.Name;
+            int dbDraftCount = await SqliteDatabaseService.Instance.GetSessionDraftOrdersCountAsync(sessId, shopName);
+            int localDraftCount = DraftOrders.Count(d => d.HasItems);
+
+            bool hideReviewOrders = CurrentConfig?.IsHideReviewOrdersEnabled ?? false;
+            if (!hideReviewOrders && (dbDraftCount > 0 || localDraftCount > 0))
+            {
+                IsDraftOrdersWarningModalOpen = true;
+                return;
+            }
+            else if (hideReviewOrders && (dbDraftCount > 0 || localDraftCount > 0))
+            {
+                try
+                {
+                    await SqliteDatabaseService.Instance.CancelAllSessionDraftOrdersAsync(sessId, shopName);
+                    DraftOrders.Clear();
+                }
+                catch { }
+            }
+
+            if (!decimal.TryParse(ClosingCashCount, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal counted))
+            {
+                counted = CashCounted;
+            }
+
+            int cfgId = CurrentConfig?.OdooId ?? 1;
+            long? localSessId = CurrentSession?.Id > 0 ? CurrentSession.Id : null;
+
             await RefreshBoundConfigSessionAsync();
             sessId = CurrentConfig?.CurrentSessionId ?? sessId;
 
@@ -4689,7 +4677,8 @@ public partial class PosRegisterViewModel : ViewModelBase
                 sessId,
                 counted,
                 ClosingNote,
-                enqueueForOdooSync: true
+                enqueueForOdooSync: true,
+                localSessionId: localSessId
             );
 
             if (CurrentConfig != null)
@@ -4712,15 +4701,17 @@ public partial class PosRegisterViewModel : ViewModelBase
                 .Where(o => OrderMatchesCurrentSession(o) && !o.IsCancelled && !o.IsDraft)
                 .ToList();
 
-            var closedSessionSnapshot = CurrentSession ?? new PosSessionRecord
+            // Immutable snapshot so background printing cannot race with live UI state
+            var closedSessionSnapshot = new PosSessionRecord
             {
-                OdooId = sessId,
-                Name = CurrentConfig?.CurrentSessionName ?? $"{ActiveShopName}/00001",
+                Id = CurrentSession?.Id ?? 0,
+                OdooId = CurrentSession?.OdooId ?? (sessId > 0 ? sessId : null),
+                Name = CurrentSession?.Name ?? CurrentConfig?.CurrentSessionName ?? $"{ActiveShopName}/00001",
                 PosConfigId = cfgId,
                 PosConfigName = ActiveShopName,
                 UserName = CashierName,
                 State = "closed",
-                StartAt = closedAt,
+                StartAt = CurrentSession?.StartAt ?? closedAt,
                 StopAt = closedAt,
                 OrdersCount = closedOrders.Count,
                 TotalPaymentsAmount = closedOrders.Sum(o => o.AmountTotal),
@@ -4750,22 +4741,15 @@ public partial class PosRegisterViewModel : ViewModelBase
             }
 
             // Flush all pending orders and the close-session operation to Odoo in background
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await OdooSyncService.Instance.ProcessPendingQueueAsync();
-                    await RefreshPendingSyncCountAsync();
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[PosRegister] Background close sync error: {ex.Message}");
-                }
-            });
+            OdooSyncService.Instance.TriggerBackgroundQueueFlush();
         }
         catch (Exception ex)
         {
             ShowPosToast($"Failed to close register: {ex.Message}");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _isClosingRegister, 0);
         }
     }
 
@@ -4782,7 +4766,14 @@ public partial class PosRegisterViewModel : ViewModelBase
         var configSnapshot = CurrentConfig ?? new PosConfigRecord { Name = ActiveShopName };
         var designsSnapshot = _allReceiptDesigns.ToList();
         var companiesSnapshot = _allCompanies.ToList();
-        var productsSnapshot = _allProducts.ToList();
+        var productCatById = _allProducts
+            .Where(p => p.OdooId.HasValue && !string.IsNullOrWhiteSpace(p.PosCategoryName))
+            .GroupBy(p => p.OdooId!.Value)
+            .ToDictionary(g => g.Key, g => g.First().PosCategoryName!);
+        var productCatByName = _allProducts
+            .Where(p => !string.IsNullOrWhiteSpace(p.Name) && !string.IsNullOrWhiteSpace(p.PosCategoryName))
+            .GroupBy(p => p.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().PosCategoryName!, StringComparer.OrdinalIgnoreCase);
 
         _ = Task.Run(async () =>
         {
@@ -4798,14 +4789,6 @@ public partial class PosRegisterViewModel : ViewModelBase
                 design ??= designsSnapshot.FirstOrDefault(d => d.Name == ReceiptTemplateService.SaleDetailsReportName);
 
                 var company = ResolveReceiptCompany(genSettings, companiesSnapshot);
-                var productCatById = productsSnapshot
-                    .Where(p => p.OdooId.HasValue && !string.IsNullOrWhiteSpace(p.PosCategoryName))
-                    .GroupBy(p => p.OdooId!.Value)
-                    .ToDictionary(g => g.Key, g => g.First().PosCategoryName!);
-                var productCatByName = productsSnapshot
-                    .Where(p => !string.IsNullOrWhiteSpace(p.Name) && !string.IsNullOrWhiteSpace(p.PosCategoryName))
-                    .GroupBy(p => p.Name.Trim(), StringComparer.OrdinalIgnoreCase)
-                    .ToDictionary(g => g.Key, g => g.First().PosCategoryName!, StringComparer.OrdinalIgnoreCase);
 
                 int dotWidth = PosPrinterService.GetPrinterDotWidth(genSettings.PaperWidth, genSettings.DefaultPrinterName);
                 var report = ReceiptBitmapRenderer.RenderSaleDetailsReport(
@@ -5150,13 +5133,19 @@ public partial class PosRegisterViewModel : ViewModelBase
     [RelayCommand]
     public async Task ExecuteUnicentaCloseAndReopenAsync()
     {
+        if (Interlocked.CompareExchange(ref _isClosingRegister, 1, 0) != 0) return;
         IsUnicentaCloseConfirmModalOpen = false;
-        if (CurrentConfig == null) return;
+        if (CurrentConfig == null)
+        {
+            Interlocked.Exchange(ref _isClosingRegister, 0);
+            return;
+        }
 
         try
         {
             int cfgId = CurrentConfig.OdooId;
             int sessId = CurrentConfig.CurrentSessionId ?? 1;
+            long? localSessId = CurrentSession?.Id > 0 ? CurrentSession.Id : null;
 
             // Clear any draft orders before closing so the session closes cleanly without blocking
             await SqliteDatabaseService.Instance.CancelAllSessionDraftOrdersAsync(sessId, CurrentConfig.Name);
@@ -5175,7 +5164,8 @@ public partial class PosRegisterViewModel : ViewModelBase
                 sessId,
                 counted,
                 ClosingNote,
-                enqueueForOdooSync: true);
+                enqueueForOdooSync: true,
+                localSessionId: localSessId);
 
             CurrentConfig.CurrentSessionState = "closed";
             CurrentConfig.LastClosingBalance = counted;
@@ -5221,20 +5211,15 @@ public partial class PosRegisterViewModel : ViewModelBase
                 : "Session closed, report printed, and new session opened.");
 
             // 4. Flush Close + Open in FIFO order to Odoo in background
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await OdooSyncService.Instance.ProcessPendingQueueAsync();
-                    await RefreshBoundConfigSessionAsync();
-                    await RefreshPendingSyncCountAsync();
-                }
-                catch { }
-            });
+            OdooSyncService.Instance.TriggerBackgroundQueueFlush();
         }
         catch (Exception ex)
         {
             ShowPosToast($"Close register failed: {ex.Message}");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _isClosingRegister, 0);
         }
     }
 }

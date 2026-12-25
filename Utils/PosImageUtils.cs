@@ -15,7 +15,7 @@ public static class PosImageUtils
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, WeakReference<BitmapSource?>> _bitmapCache = new();
 
-    public static BitmapSource? Base64ToBitmapSource(string? base64)
+    public static BitmapSource? Base64ToBitmapSource(string? base64, int maxDecodeWidth = 128)
     {
         if (string.IsNullOrWhiteSpace(base64))
             return null;
@@ -26,8 +26,8 @@ public static class PosImageUtils
             return null;
 
         string cacheKey = trimmed.Length > 128
-            ? $"{trimmed.Length}:{trimmed[..48]}:{trimmed[^48..]}"
-            : trimmed;
+            ? $"{maxDecodeWidth}:{trimmed.Length}:{trimmed[..48]}:{trimmed[^48..]}"
+            : $"{maxDecodeWidth}:{trimmed}";
 
         if (_bitmapCache.TryGetValue(cacheKey, out var weakRef) &&
             weakRef.TryGetTarget(out var cachedBitmap))
@@ -67,9 +67,9 @@ public static class PosImageUtils
         // 2. WebP payload
         else if (IsWebpPayload(bytes))
         {
-            decoded = DecodeWithImageSharp(bytes);
+            decoded = DecodeWithImageSharp(bytes, maxDecodeWidth);
         }
-        // 3. Standard PNG / JPEG thumbnails use a 256px decode width for crisp POS cards.
+        // 3. Standard PNG / JPEG thumbnails decode at the requested width (128px default).
         else
         {
             try
@@ -78,7 +78,7 @@ public static class PosImageUtils
                 var bitmap = new BitmapImage();
                 bitmap.BeginInit();
                 bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.DecodePixelWidth = 256;
+                bitmap.DecodePixelWidth = maxDecodeWidth;
                 bitmap.StreamSource = stream;
                 bitmap.EndInit();
                 bitmap.Freeze();
@@ -86,18 +86,12 @@ public static class PosImageUtils
             }
             catch
             {
-                decoded = DecodeWithImageSharp(bytes);
+                decoded = DecodeWithImageSharp(bytes, maxDecodeWidth);
             }
         }
 
-        if (_bitmapCache.Count > 1500)
-        {
-            foreach (var item in _bitmapCache)
-            {
-                if (!item.Value.TryGetTarget(out _))
-                    _bitmapCache.TryRemove(item.Key, out _);
-            }
-        }
+        if (_bitmapCache.Count > 300)
+            TrimDeadCacheEntries();
         _bitmapCache[cacheKey] = new WeakReference<BitmapSource?>(decoded);
         return decoded;
     }
@@ -107,16 +101,25 @@ public static class PosImageUtils
         return Base64ToBitmapSource(base64) as BitmapImage;
     }
 
-    private static BitmapSource? DecodeWithImageSharp(byte[] bytes)
+    public static void TrimDeadCacheEntries()
+    {
+        foreach (var item in _bitmapCache)
+        {
+            if (!item.Value.TryGetTarget(out _))
+                _bitmapCache.TryRemove(item.Key, out _);
+        }
+    }
+
+    private static BitmapSource? DecodeWithImageSharp(byte[] bytes, int maxDecodeWidth = 128)
     {
         try
         {
             using var image = Image.Load<Bgra32>(bytes);
-            if (image.Width > 256)
+            if (image.Width > maxDecodeWidth)
             {
                 image.Mutate(x => x.Resize(new ResizeOptions
                 {
-                    Size = new SixLabors.ImageSharp.Size(256, 0),
+                    Size = new SixLabors.ImageSharp.Size(maxDecodeWidth, 0),
                     Mode = SixLabors.ImageSharp.Processing.ResizeMode.Max,
                     Sampler = KnownResamplers.Triangle
                 }));

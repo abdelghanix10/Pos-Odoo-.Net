@@ -73,7 +73,7 @@ public partial class MainWindow : Window
         };
         Closing += MainWindow_Closing;
 
-        _connectivityTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        _connectivityTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _connectivityTimer.Tick += async (_, _) => await OdooSyncService.Instance.CheckConnectivityAsync();
         _connectivityTimer.Start();
         _ = OdooSyncService.Instance.CheckConnectivityAsync();
@@ -179,20 +179,20 @@ public partial class MainWindow : Window
     {
         if (isOnline)
         {
-            GlobalStatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#10B981"));
+            GlobalStatusDot.Fill = BrushCache.Get("#10B981");
             GlobalStatusText.Text = "Odoo Online";
-            GlobalStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#065F46"));
-            GlobalConnectionStatusBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#ECFDF5"));
-            GlobalConnectionStatusBadge.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A7F3D0"));
+            GlobalStatusText.Foreground = BrushCache.Get("#065F46");
+            GlobalConnectionStatusBadge.Background = BrushCache.Get("#ECFDF5");
+            GlobalConnectionStatusBadge.BorderBrush = BrushCache.Get("#A7F3D0");
             GlobalConnectionStatusBadge.ToolTip = "Connected to Odoo Online";
         }
         else
         {
-            GlobalStatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F59E0B"));
+            GlobalStatusDot.Fill = BrushCache.Get("#F59E0B");
             GlobalStatusText.Text = "Offline (Local Mode)";
-            GlobalStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#92400E"));
-            GlobalConnectionStatusBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFBEB"));
-            GlobalConnectionStatusBadge.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FDE68A"));
+            GlobalStatusText.Foreground = BrushCache.Get("#92400E");
+            GlobalConnectionStatusBadge.Background = BrushCache.Get("#FFFBEB");
+            GlobalConnectionStatusBadge.BorderBrush = BrushCache.Get("#FDE68A");
             GlobalConnectionStatusBadge.ToolTip = "Operating in Offline (Local Mode) - Queued transactions will sync when online";
         }
     }

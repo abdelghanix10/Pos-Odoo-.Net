@@ -19,6 +19,12 @@
     <ReadyToRun>true</ReadyToRun>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
+
+    <!-- Low-RAM tuning: workstation GC, concurrent + tiered JIT -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <TieredCompilation>true</TieredCompilation>
+    <TieredQuickJit>true</TieredQuickJit>
   </PropertyGroup>
 
   <ItemGroup>

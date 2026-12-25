@@ -88,7 +88,9 @@ public class OdooSyncService
     private int _cachedFallbackProductId;
     private readonly System.Threading.Timer _backgroundFlushTimer;
     private readonly CancellationTokenSource _shutdownCts = new();
-    private int _flushRunning;
+    private int _flushActive;
+    private int _flushAgain;
+    private int _connectivityCheckRunning;
 
     private static async Task<string?> GetConfiguredRetrievalCutoffUtcStringAsync()
     {
@@ -225,18 +227,9 @@ public class OdooSyncService
 
         // Retry pending/failed queue items in the background so uploads and
         // session closes complete even when the cashier is idle.
-        _backgroundFlushTimer = new System.Threading.Timer(async _ =>
+        _backgroundFlushTimer = new System.Threading.Timer(_ =>
         {
-            if (Interlocked.CompareExchange(ref _flushRunning, 1, 0) != 0) return;
-            try
-            {
-                await ProcessPendingQueueAsync();
-            }
-            catch { }
-            finally
-            {
-                Interlocked.Exchange(ref _flushRunning, 0);
-            }
+            TriggerBackgroundQueueFlush();
         }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
     }
 
@@ -269,6 +262,11 @@ public class OdooSyncService
 
     public async Task<bool> CheckConnectivityAsync()
     {
+        if (Volatile.Read(ref _flushActive) == 1)
+            return IsOnline;
+
+        if (Interlocked.CompareExchange(ref _connectivityCheckRunning, 1, 0) != 0)
+            return IsOnline;
         try
         {
             var config = await SqliteDatabaseService.Instance.GetOdooConfigAsync();
@@ -281,9 +279,9 @@ public class OdooSyncService
             bool reachable = await CheckServerReachableAsync(config.ServerUrl);
             UpdateStatus(reachable, reachable ? "Odoo Online" : "Offline (Local Mode)");
 
-            if (reachable)
+            if (reachable && await SqliteDatabaseService.Instance.GetPendingSyncCountAsync() > 0)
             {
-                _ = Task.Run(() => ProcessPendingQueueAsync());
+                TriggerBackgroundQueueFlush();
             }
 
             return reachable;
@@ -292,6 +290,10 @@ public class OdooSyncService
         {
             UpdateStatus(false, "Offline (Local Mode)");
             return false;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _connectivityCheckRunning, 0);
         }
     }
 
@@ -320,22 +322,13 @@ public class OdooSyncService
         string baseUrl = NormalizeUrl(serverUrl);
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
-            var resp = await _httpClient.GetAsync($"{baseUrl}/web/login", HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            using var resp = await _httpClient.GetAsync($"{baseUrl}/web/login", HttpCompletionOption.ResponseHeadersRead, cts.Token);
             return (int)resp.StatusCode >= 200 && (int)resp.StatusCode < 500;
         }
         catch
         {
-            try
-            {
-                using var cts2 = new CancellationTokenSource(TimeSpan.FromSeconds(6));
-                var resp2 = await _httpClient.GetAsync(baseUrl, HttpCompletionOption.ResponseHeadersRead, cts2.Token);
-                return (int)resp2.StatusCode >= 200 && (int)resp2.StatusCode < 500;
-            }
-            catch
-            {
-                return false;
-            }
+            return false;
         }
     }
 
@@ -432,13 +425,17 @@ public class OdooSyncService
     // =========================================================================
     // LOW-LEVEL JSON-RPC HELPERS
     // =========================================================================
+    private static string BuildUidCacheKey(OdooConfigRecord config) =>
+        $"{NormalizeUrl(config.ServerUrl)}|{config.DatabaseName}|{config.Username}|{config.ApiKey}";
+
+    private void InvalidateUidCache(OdooConfigRecord config) =>
+        _uidCache.TryRemove(BuildUidCacheKey(config), out _);
+
     private async Task<int> EnsureAuthenticatedUidAsync(OdooConfigRecord config)
     {
-        string cacheKey = $"{NormalizeUrl(config.ServerUrl)}|{config.DatabaseName}|{config.Username}|{config.ApiKey}";
+        string cacheKey = BuildUidCacheKey(config);
         if (_uidCache.TryGetValue(cacheKey, out var cached) && cached.Expires > DateTime.UtcNow)
-        {
             return cached.Uid;
-        }
 
         var test = await TestConnectionAsync(config);
         if (!test.Success || !test.Uid.HasValue)
@@ -446,7 +443,8 @@ public class OdooSyncService
             _uidCache.TryRemove(cacheKey, out _);
             throw new InvalidOperationException(test.Message);
         }
-        _uidCache[cacheKey] = (test.Uid.Value, DateTime.UtcNow.AddMinutes(5));
+
+        _uidCache[cacheKey] = (test.Uid.Value, DateTime.UtcNow.AddMinutes(60));
         return test.Uid.Value;
     }
 
@@ -488,6 +486,15 @@ public class OdooSyncService
         if (doc.RootElement.TryGetProperty("error", out var errorProp))
         {
             string msg = ExtractRpcErrorMessage(errorProp);
+            bool isAuthFailure =
+                (errorProp.TryGetProperty("data", out var dataProp) &&
+                 dataProp.TryGetProperty("name", out var errName) &&
+                 string.Equals(errName.GetString(), "odoo.exceptions.AccessDenied", StringComparison.OrdinalIgnoreCase)) ||
+                msg.Contains("Access Denied", StringComparison.OrdinalIgnoreCase);
+
+            if (isAuthFailure)
+                InvalidateUidCache(config);
+
             doc.Dispose();
             throw new InvalidOperationException($"Odoo RPC error on {model}.{method}: {msg}");
         }
@@ -711,6 +718,64 @@ public class OdooSyncService
     // =========================================================================
     // SEQUENTIAL FIFO OFFLINE SYNC QUEUE PROCESSOR (TWO-WAY POS SYNC)
     // =========================================================================
+    /// <summary>
+    /// Fire-and-forget coalesced queue flush for background POS exports.
+    /// If a flush is already running, marks it to run one more pass instead of
+    /// queuing multiple waiting tasks on _queueLock.
+    /// </summary>
+    public void TriggerBackgroundQueueFlush()
+    {
+        Interlocked.Exchange(ref _flushAgain, 1);
+        if (Interlocked.CompareExchange(ref _flushActive, 1, 0) != 0)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (!_shutdownCts.IsCancellationRequested &&
+                       Interlocked.Exchange(ref _flushAgain, 0) == 1)
+                {
+                    if (await SqliteDatabaseService.Instance.GetPendingSyncCountAsync() == 0)
+                        continue;
+
+                    await ProcessPendingQueueAsync();
+                }
+            }
+            catch { }
+            finally
+            {
+                Interlocked.Exchange(ref _flushActive, 0);
+
+                // Handle the tiny race where another event arrived right before _flushActive reset
+                if (!_shutdownCts.IsCancellationRequested &&
+                    Volatile.Read(ref _flushAgain) == 1 &&
+                    Interlocked.CompareExchange(ref _flushActive, 1, 0) == 0)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            while (!_shutdownCts.IsCancellationRequested &&
+                                   Interlocked.Exchange(ref _flushAgain, 0) == 1)
+                            {
+                                if (await SqliteDatabaseService.Instance.GetPendingSyncCountAsync() == 0)
+                                    continue;
+
+                                await ProcessPendingQueueAsync();
+                            }
+                        }
+                        catch { }
+                        finally
+                        {
+                            Interlocked.Exchange(ref _flushActive, 0);
+                        }
+                    });
+                }
+            }
+        });
+    }
+
     public async Task<int> ProcessPendingQueueAsync(OdooConfigRecord? overrideConfig = null)
     {
         // Wait for the queue lock so no caller's request is ever dropped
@@ -731,13 +796,17 @@ public class OdooSyncService
                 return 0;
             }
 
-            if (!await CheckServerReachableAsync(config.ServerUrl))
+            int uid;
+            try
             {
-                UpdateStatus(false, "Offline (Local Mode)");
+                uid = await EnsureAuthenticatedUidAsync(config);
+            }
+            catch
+            {
+                // Server offline or credentials invalid — keep queue items Pending and stop cleanly
                 return 0;
             }
 
-            int uid = await EnsureAuthenticatedUidAsync(config);
             var attemptedInThisRun = new HashSet<long>();
             var blockedConfigIds = new HashSet<int>();
             bool blockGlobal = false;
@@ -1313,6 +1382,9 @@ public class OdooSyncService
             odooSessionId,
             odooSessionName
         );
+
+        // The cached open-session id for this config is now stale
+        _openSessionByConfigCache.TryRemove(payload.ConfigOdooId, out _);
     }
 
     private async Task<bool> IsSessionFreeForLocalAsync(int odooSessionId, long? preferLocalSessionId)
@@ -1535,10 +1607,8 @@ public class OdooSyncService
                 }
             }
 
-            if (appliedAny)
-            {
-                try { await FetchAndSaveInventoryMovesHistoryAsync(config); } catch { }
-            }
+            // InventoryTrackingView reads LocalProductStocks only, so the moves-history
+            // re-fetch after every stock count is wasted work (up to 300 rows + upserts).
         }
 
         await SqliteDatabaseService.Instance.MarkWastageReportSyncedAsync(payload.LocalReportId);
@@ -3016,12 +3086,31 @@ public class OdooSyncService
         int targetSessionId = 0;
         if (sessionOdooId.HasValue && sessionOdooId.Value > 0)
         {
-            string knownState = await GetOdooSessionStateAsync(execConfig, execUid, sessionOdooId.Value);
-            if (!string.IsNullOrWhiteSpace(knownState) &&
-                !string.Equals(knownState, "closed", StringComparison.OrdinalIgnoreCase))
+            try
             {
-                targetSessionId = sessionOdooId.Value;
+                // Verify the session belongs to THIS config before trusting the id. A stale or
+                // foreign id would otherwise be closed (or skipped) against the wrong register.
+                using var chkDoc = await SearchReadAsync(
+                    config, uid, "pos.session",
+                    [
+                        new object[] { "id", "=", sessionOdooId.Value },
+                        new object[] { "config_id", "=", payload.ConfigOdooId }
+                    ],
+                    ["id", "state"]);
+                if (chkDoc.RootElement.TryGetProperty("result", out var chkArr) &&
+                    chkArr.ValueKind == JsonValueKind.Array &&
+                    chkArr.GetArrayLength() > 0)
+                {
+                    string st = GetStringOrDefault(chkArr[0], "state", "");
+                    if (string.Equals(st, "closed", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _openSessionByConfigCache.TryRemove(payload.ConfigOdooId, out _);
+                        return; // This exact session is genuinely closed in Odoo
+                    }
+                    targetSessionId = sessionOdooId.Value;
+                }
             }
+            catch { }
         }
 
         if (targetSessionId <= 0)
@@ -3210,7 +3299,7 @@ public class OdooSyncService
 
         _openSessionByConfigCache.TryRemove(payload.ConfigOdooId, out _);
 
-        // 1. Try fast optimistic close first
+        // 1. Try fast optimistic close first (cashier credentials, then admin fallback)
         string? lastCloseError = null;
         try
         {
@@ -3232,6 +3321,17 @@ public class OdooSyncService
         catch (Exception ex1)
         {
             lastCloseError = ex1.Message;
+            // Cashier credentials can lack close rights; retry with the admin session
+            if (!ReferenceEquals(execConfig, config) || execUid != uid)
+            {
+                try
+                {
+                    using var closeDocAdmin = await ExecuteKwAsync(
+                        config, uid, "pos.session", "close_session_from_ui",
+                        [new[] { targetSessionId }, new Dictionary<string, object>()]);
+                }
+                catch { }
+            }
         }
 
         currentState = await GetOdooSessionStateAsync(execConfig, execUid, targetSessionId);
@@ -3278,6 +3378,16 @@ public class OdooSyncService
                 catch (Exception ex3)
                 {
                     lastCloseError = ex3.Message;
+                    if (!ReferenceEquals(execConfig, config) || execUid != uid)
+                    {
+                        try
+                        {
+                            using var _ = await ExecuteKwAsync(
+                                config, uid, "pos.session", "action_pos_session_close",
+                                [new[] { targetSessionId }]);
+                        }
+                        catch { }
+                    }
                 }
                 currentState = await GetOdooSessionStateAsync(execConfig, execUid, targetSessionId);
             }

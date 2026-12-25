@@ -12,7 +12,7 @@
              TextOptions.TextFormattingMode="Ideal"
              TextOptions.TextRenderingMode="ClearType"
              TextOptions.TextHintingMode="Fixed"
-             RenderOptions.BitmapScalingMode="HighQuality"
+             RenderOptions.BitmapScalingMode="LowQuality"
              RenderOptions.ClearTypeHint="Enabled"
              Stylus.IsPressAndHoldEnabled="False"
              Stylus.IsFlicksEnabled="False">
@@ -1260,7 +1260,7 @@
                                  VirtualizingPanel.IsVirtualizing="True"
                                  VirtualizingPanel.VirtualizationMode="Recycling"
                                  VirtualizingPanel.ScrollUnit="Pixel"
-                                 VirtualizingPanel.CacheLength="2,2"
+                                 VirtualizingPanel.CacheLength="1,1"
                                  VirtualizingPanel.CacheLengthUnit="Page"
                                  SizeChanged="ProductsScrollViewer_SizeChanged">
                             <ListBox.ItemContainerStyle>
@@ -1588,7 +1588,7 @@
                                  VirtualizingPanel.IsVirtualizing="True"
                                  VirtualizingPanel.VirtualizationMode="Recycling"
                                  VirtualizingPanel.ScrollUnit="Pixel"
-                                 VirtualizingPanel.CacheLength="2,2"
+                                 VirtualizingPanel.CacheLength="1,1"
                                  VirtualizingPanel.CacheLengthUnit="Page"
                                  SizeChanged="ProductsScrollViewer_SizeChanged">
                             <ListBox.ItemContainerStyle>
@@ -2961,8 +2961,7 @@
                                     Background="#FFFFFF"
                                     BorderBrush="{StaticResource BorderMidBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="15"
-                                    Effect="{StaticResource PosSubtleShadow}">
+                                    CornerRadius="15">
                                 <Grid>
                                     <Path x:Name="Chevron"
                                           Data="M 9,5 L 16,12 L 9,19"
@@ -2979,7 +2978,7 @@
                                 </Grid>
                             </Border>
                             <ControlTemplate.Triggers>
-                                <DataTrigger Binding="{Binding IsUnicentaSidebarCollapsed}" Value="True">
+                                <DataTrigger Binding="{Binding IsUnicentaSidebarCollapsed}" Value="False">
                                     <Setter TargetName="Chevron" Property="RenderTransform">
                                         <Setter.Value>
                                             <ScaleTransform ScaleX="-1" ScaleY="1"/>

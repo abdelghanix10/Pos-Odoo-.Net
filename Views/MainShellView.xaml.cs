@@ -15,6 +15,7 @@ public partial class MainShellView : UserControl
     private bool _isPasswordRevealed = false;
     private readonly DispatcherTimer _toastTimer;
     private readonly DispatcherTimer _backupSchedulerTimer;
+    private readonly DispatcherTimer _queueRefreshTimer;
     private bool _isLoadingSyncPolicy;
     private bool _isLoadingPrinterSettings;
 
@@ -65,11 +66,12 @@ public partial class MainShellView : UserControl
         AutoPurgeHourComboBox.SelectedItem = "23";
         AutoPurgeMinuteComboBox.SelectedItem = "00";
 
-        _backupSchedulerTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _backupSchedulerTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
         _backupSchedulerTimer.Tick += async (_, _) =>
         {
-            string? createdPath = await SqliteDatabaseService.Instance.CheckAndRunScheduledBackupAsync();
-            var purgeResult = await SqliteDatabaseService.Instance.CheckAndRunScheduledPurgeAsync();
+            // Backup and purge touch the disk heavily: keep them off the UI thread
+            string? createdPath = await Task.Run(() => SqliteDatabaseService.Instance.CheckAndRunScheduledBackupAsync());
+            var purgeResult = await Task.Run(() => SqliteDatabaseService.Instance.CheckAndRunScheduledPurgeAsync());
 
             if (!string.IsNullOrWhiteSpace(createdPath) || purgeResult.HasValue)
             {
@@ -81,7 +83,7 @@ public partial class MainShellView : UserControl
             }
         };
         _backupSchedulerTimer.Start();
-        _ = SqliteDatabaseService.Instance.CheckAndRunScheduledBackupAsync();
+        _ = Task.Run(() => SqliteDatabaseService.Instance.CheckAndRunScheduledBackupAsync());
 
         UsersViewControl.RequestCloseToPos += (_, _) =>
         {
@@ -173,10 +175,20 @@ public partial class MainShellView : UserControl
         OrdersViewControl.VM.OrdersUpdated += (_, _) => _ = RefreshConfigAndCountsAsync();
         PaymentsViewControl.VM.PaymentsUpdated += (_, _) => _ = RefreshConfigAndCountsAsync();
 
-        // Live queue counter updates
+        // Live queue counter updates (debounced: the queue fires many events per sync)
+        _queueRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _queueRefreshTimer.Tick += async (_, _) =>
+        {
+            _queueRefreshTimer.Stop();
+            await RefreshDatabaseCountsAsync();
+        };
         OdooSyncService.Instance.QueueUpdated += () =>
         {
-            Dispatcher.InvokeAsync(RefreshDatabaseCountsAsync);
+            Dispatcher.BeginInvoke(() =>
+            {
+                _queueRefreshTimer.Stop();
+                _queueRefreshTimer.Start();
+            });
         };
 
         // Listen for live online status updates
@@ -217,6 +229,7 @@ public partial class MainShellView : UserControl
     {
         _toastTimer.Stop();
         _backupSchedulerTimer.Stop();
+        _queueRefreshTimer.Stop();
     }
 
     private async Task RefreshActiveViewAfterSyncAsync()
@@ -361,19 +374,34 @@ public partial class MainShellView : UserControl
 
     public async Task ReloadAllChildViewsAsync()
     {
-        await CompaniesViewControl.ReloadCompaniesFromDatabaseAsync(resetDetailView: false);
-        await PaymentMethodsViewControl.ReloadPaymentMethodsFromDatabaseAsync(resetDetailView: false);
-        await DashboardViewControl.ReloadConfigsFromDatabaseAsync();
-        await InventoryTrackingViewControl.ReloadAsync();
-        await SessionsViewControl.ReloadSessionsFromDatabaseAsync(resetDetailView: false);
-        await OrdersViewControl.ReloadOrdersFromDatabaseAsync(resetDetailView: false);
-        await PaymentsViewControl.ReloadPaymentsFromDatabaseAsync(resetDetailView: false);
-        await ProductsViewControl.ReloadProductsFromDatabaseAsync(resetDetailView: false);
-        await ComboChoicesViewControl.ReloadCombosFromDatabaseAsync(resetDetailView: false);
-        await CategoriesViewControl.ReloadCategoriesFromDatabaseAsync(resetDetailView: false);
-        await AttributesViewControl.ReloadAttributesFromDatabaseAsync(resetDetailView: false);
-        await TagsViewControl.ReloadTagsFromDatabaseAsync(resetDetailView: false);
-        await UsersViewControl.ReloadUsersFromDatabaseAsync(resetDetailView: false);
+        // Only reload the visible view: the others reload when the user switches to them.
+        if (CompaniesViewControl.Visibility == Visibility.Visible)
+            await CompaniesViewControl.ReloadCompaniesFromDatabaseAsync(resetDetailView: false);
+        else if (PaymentMethodsViewControl.Visibility == Visibility.Visible)
+            await PaymentMethodsViewControl.ReloadPaymentMethodsFromDatabaseAsync(resetDetailView: false);
+        else if (DashboardViewControl.Visibility == Visibility.Visible)
+            await DashboardViewControl.ReloadConfigsFromDatabaseAsync();
+        else if (InventoryTrackingViewControl.Visibility == Visibility.Visible)
+            await InventoryTrackingViewControl.ReloadAsync();
+        else if (SessionsViewControl.Visibility == Visibility.Visible)
+            await SessionsViewControl.ReloadSessionsFromDatabaseAsync(resetDetailView: false);
+        else if (OrdersViewControl.Visibility == Visibility.Visible)
+            await OrdersViewControl.ReloadOrdersFromDatabaseAsync(resetDetailView: false);
+        else if (PaymentsViewControl.Visibility == Visibility.Visible)
+            await PaymentsViewControl.ReloadPaymentsFromDatabaseAsync(resetDetailView: false);
+        else if (ProductsViewControl.Visibility == Visibility.Visible)
+            await ProductsViewControl.ReloadProductsFromDatabaseAsync(resetDetailView: false);
+        else if (ComboChoicesViewControl.Visibility == Visibility.Visible)
+            await ComboChoicesViewControl.ReloadCombosFromDatabaseAsync(resetDetailView: false);
+        else if (CategoriesViewControl.Visibility == Visibility.Visible)
+            await CategoriesViewControl.ReloadCategoriesFromDatabaseAsync(resetDetailView: false);
+        else if (AttributesViewControl.Visibility == Visibility.Visible)
+            await AttributesViewControl.ReloadAttributesFromDatabaseAsync(resetDetailView: false);
+        else if (TagsViewControl.Visibility == Visibility.Visible)
+            await TagsViewControl.ReloadTagsFromDatabaseAsync(resetDetailView: false);
+        else if (UsersViewControl.Visibility == Visibility.Visible)
+            await UsersViewControl.ReloadUsersFromDatabaseAsync(resetDetailView: false);
+
         UsersViewControl.NotifyUsersUpdated();
         await RefreshDatabaseCountsAsync();
     }
